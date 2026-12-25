@@ -2,6 +2,8 @@
 
 Market Ledger is a free, mobile-friendly market directory and charting site. It uses a country → category → instrument navigation, global ticker search, and a watchlist saved in the current browser.
 
+The GitHub Pages site is published at https://amritstak.github.io/ from the `amritstak.github.io` repository.
+
 ## Run locally
 
 1. Install Node.js 20 or newer.
