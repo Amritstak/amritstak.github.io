@@ -1,0 +1,34 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { categories, countries, getInstruments, searchInstruments } from "./catalog.js";
+
+test("the starting markets and requested categories are configured", () => {
+  assert.deepEqual(countries.map((country) => country.name), ["India", "USA", "UK", "Japan"]);
+  assert.deepEqual(categories, [
+    "Shares",
+    "Crypto",
+    "Digital Wallets & Fintech",
+    "Mining Companies",
+    "Metals & Minerals",
+    "Forex",
+    "Indices",
+  ]);
+});
+
+test("global crypto and forex instruments appear under every country", () => {
+  for (const country of countries) {
+    assert.ok(getInstruments(country.id, "Crypto").some((instrument) => instrument.id === "btc"));
+    assert.ok(getInstruments(country.id, "Forex").some((instrument) => instrument.id === "eurusd"));
+  }
+});
+
+test("local shares stay in their market and category", () => {
+  assert.ok(getInstruments("IN", "Shares").some((instrument) => instrument.id === "reliance"));
+  assert.equal(getInstruments("US", "Shares").some((instrument) => instrument.id === "reliance"), false);
+});
+
+test("global search finds company names and tickers across country filters", () => {
+  assert.ok(searchInstruments("nvidia").some((instrument) => instrument.id === "nvda"));
+  assert.ok(searchInstruments("7203").some((instrument) => instrument.id === "7203"));
+  assert.deepEqual(searchInstruments("  "), []);
+});
