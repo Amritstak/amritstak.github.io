@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#090d12" />
+    <title>Market Ledger | Global Financial News</title>
+    <meta
+      name="description"
+      content="Global financial news, market moves and AI-assisted market context."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Libre+Baskerville:wght@700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="lightning" aria-hidden="true"></div>
+
+    <header class="masthead">
+      <button class="menu-button" id="menuButton" aria-label="Open menu" aria-expanded="false">
+        <span></span><span></span><span></span>
+      </button>
+      <a class="brand" href="#" aria-label="Market Ledger home">
+        <span class="brand-mark">ML</span>
+        <span>
+          <strong>MARKET LEDGER</strong>
+          <small>GLOBAL FINANCE &amp; MARKETS</small>
+        </span>
+      </a>
+      <div class="header-actions">
+        <span class="live-status"><i></i> Live</span>
+        <button class="icon-button" id="bookmarkView" aria-label="View bookmarks">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4V3z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <nav class="nav-bar" id="navBar" aria-label="Primary navigation">
+      <button class="nav-link active" data-country="World">World</button>
+      <button class="nav-link" data-country="India">India</button>
+      <button class="nav-link" data-country="USA">USA</button>
+      <button class="nav-link" data-country="Australia">Australia</button>
+      <button class="nav-link" data-country="UK">UK</button>
+      <button class="nav-link" data-country="China">China</button>
+      <button class="nav-link" data-country="Japan">Japan</button>
+      <button class="nav-link" data-country="Europe">Europe</button>
+      <button class="nav-link" data-country="Middle East">Middle East</button>
+      <button class="nav-link" id="moreCountries">All countries <span>+</span></button>
+    </nav>
+
+    <section class="ticker" aria-label="Market ticker">
+      <div class="ticker-track" id="tickerTrack"></div>
+    </section>
+
+    <main>
+      <section class="search-panel">
+        <label class="search-box" for="searchInput">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+          <input id="searchInput" type="search" placeholder="Search company, country or topic" autocomplete="off" />
+        </label>
+        <select id="categoryFilter" aria-label="Filter by category">
+          <option value="All">All categories</option>
+          <option>Stock Market</option>
+          <option>Company News and Shares</option>
+          <option>Crypto</option>
+          <option>Metals</option>
+          <option>Commodities and Oil</option>
+          <option>Currencies</option>
+          <option>Banking</option>
+          <option>Economy and Policy</option>
+          <option>IPOs</option>
+          <option>Startups</option>
+        </select>
+        <select id="countryFilter" aria-label="Filter by country">
+          <option value="All">All countries</option>
+        </select>
+      </section>
+
+      <div class="edition-row">
+        <div>
+          <p class="eyebrow">THE BIG PICTURE</p>
+          <h1 id="editionTitle">Global markets</h1>
+        </div>
+        <div class="update-row">
+          <span id="lastUpdated">Sample data · waiting for live data</span>
+          <button id="refreshButton" type="button">Refresh</button>
+        </div>
+      </div>
+
+      <section class="lead-grid" id="leadGrid" aria-label="Top stories"></section>
+
+      <section class="markets-strip" aria-label="Market movers">
+        <article>
+          <div class="section-heading">
+            <h2>Top gainers</h2>
+            <span>1 day</span>
+          </div>
+          <div id="topGainers"></div>
+        </article>
+        <article>
+          <div class="section-heading">
+            <h2>Top losers</h2>
+            <span>1 day</span>
+          </div>
+          <div id="topLosers"></div>
+        </article>
+      </section>
+
+      <section class="latest-section">
+        <div class="section-heading latest-heading">
+          <h2>Latest news</h2>
+          <span id="storyCount"></span>
+        </div>
+        <div class="news-grid" id="newsGrid"></div>
+      </section>
+
+      <section class="analysis-panel">
+        <div>
+          <p class="eyebrow">AI MARKET PERCEPTION</p>
+          <h2>What the market may do next</h2>
+        </div>
+        <div id="aiBrief" class="ai-grid"></div>
+        <p class="disclaimer">
+          AI-generated market perception is educational context, not financial advice.
+          Predictions are probabilistic and may be wrong.
+        </p>
+      </section>
+    </main>
+
+    <dialog id="countryDialog">
+      <div class="dialog-header">
+        <h2>Choose a country</h2>
+        <button id="closeDialog" aria-label="Close">×</button>
+      </div>
+      <input id="countrySearch" type="search" placeholder="Search countries" />
+      <div id="countryList" class="country-list"></div>
+    </dialog>
+
+    <script src="app.js"></script>
+  </body>
+</html>
