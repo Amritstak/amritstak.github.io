@@ -24,11 +24,27 @@ function App() {
     setLoading(true);
     setError("");
     try {
-      const response = await fetch(`/api/news?region=${encodeURIComponent(region)}&topic=${encodeURIComponent(topic)}`);
+      const query = [topic, region === "World" ? "global markets" : `${region} markets`].join(" ");
+      const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=en-US&gl=US&ceid=US:en`;
+      const response = await fetch(
+        `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(rssUrl)}&count=30`
+      );
       if (!response.ok) throw new Error("News service unavailable");
       const payload = await response.json();
-      setStories(payload.items || []);
-      setUpdated(new Date(payload.updatedAt || Date.now()));
+      if (payload.status !== "ok") throw new Error("News feed unavailable");
+      const items = (payload.items || []).map((item, index) => ({
+        id: item.guid || item.link || `story-${index}`,
+        title: item.title || "Untitled",
+        summary: item.description
+          ? item.description.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim()
+          : item.title,
+        source: item.author || "Google News",
+        publishedAt: item.pubDate || new Date().toISOString(),
+        url: item.link || "#",
+        sentiment: scoreText(`${item.title} ${item.description || ""}`)
+      }));
+      setStories(items);
+      setUpdated(new Date());
     } catch (failure) {
       setError(failure.message);
     } finally {
