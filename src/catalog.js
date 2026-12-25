@@ -33,10 +33,10 @@ export const instruments = [
   { id: "6758", name: "Sony Group", symbol: "6758", category: "Shares", countries: ["JP"], exchange: "TSE", currency: "JPY" },
   { id: "8306", name: "Mitsubishi UFJ Financial", symbol: "8306", category: "Shares", countries: ["JP"], exchange: "TSE", currency: "JPY" },
 
-  { id: "btc", name: "Bitcoin", symbol: "BTCUSDT", category: "Crypto", countries: globalMarkets, exchange: "Binance", currency: "USDT", global: true },
-  { id: "eth", name: "Ethereum", symbol: "ETHUSDT", category: "Crypto", countries: globalMarkets, exchange: "Binance", currency: "USDT", global: true },
-  { id: "bnb", name: "BNB", symbol: "BNBUSDT", category: "Crypto", countries: globalMarkets, exchange: "Binance", currency: "USDT", global: true },
-  { id: "sol", name: "Solana", symbol: "SOLUSDT", category: "Crypto", countries: globalMarkets, exchange: "Binance", currency: "USDT", global: true },
+  { id: "btc", name: "Bitcoin", symbol: "BTCUSDT", displaySymbol: "BTC / USDT", category: "Crypto", countries: globalMarkets, exchange: "Binance", currency: "USDT", marketsByCountry: { JP: { symbol: "BTCJPY", displaySymbol: "BTC / JPY", currency: "JPY" } }, global: true },
+  { id: "eth", name: "Ethereum", symbol: "ETHUSDT", displaySymbol: "ETH / USDT", category: "Crypto", countries: globalMarkets, exchange: "Binance", currency: "USDT", marketsByCountry: { JP: { symbol: "ETHJPY", displaySymbol: "ETH / JPY", currency: "JPY" } }, global: true },
+  { id: "bnb", name: "BNB", symbol: "BNBUSDT", displaySymbol: "BNB / USDT", category: "Crypto", countries: globalMarkets, exchange: "Binance", currency: "USDT", marketsByCountry: { JP: { symbol: "BNBJPY", displaySymbol: "BNB / JPY", currency: "JPY" } }, global: true },
+  { id: "sol", name: "Solana", symbol: "SOLUSDT", displaySymbol: "SOL / USDT", category: "Crypto", countries: globalMarkets, exchange: "Binance", currency: "USDT", marketsByCountry: { JP: { symbol: "SOLJPY", displaySymbol: "SOL / JPY", currency: "JPY" } }, global: true },
 
   { id: "paytm", name: "One 97 Communications", symbol: "PAYTM", category: "Digital Wallets & Fintech", countries: ["IN"], exchange: "NSE", currency: "INR" },
   { id: "phonepe", name: "PhonePe", symbol: "PRIVATE", category: "Digital Wallets & Fintech", countries: ["IN"], exchange: "Private", currency: "INR" },
@@ -76,6 +76,16 @@ export function getInstruments(countryId, category) {
   return instruments.filter((instrument) =>
     instrument.countries.includes(countryId) &&
     (!category || instrument.category === category));
+}
+
+export function getMarketPair(instrument, countryId) {
+  if (!instrument) return null;
+  const pair = instrument.marketsByCountry?.[countryId];
+  return pair || {
+    symbol: instrument.symbol,
+    displaySymbol: instrument.displaySymbol || instrument.symbol,
+    currency: instrument.currency,
+  };
 }
 
 export function searchInstruments(query) {

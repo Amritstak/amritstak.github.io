@@ -1,0 +1,58 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  candleFromStream,
+  movingAverageConvergenceDivergence,
+  rebaseTo100,
+  relativeStrengthIndex,
+  simpleMovingAverage,
+  timeframes,
+} from "./marketData.js";
+
+const candles = Array.from({ length: 50 }, (_, index) => ({
+  time: 1_700_000_000 + index * 60,
+  open: 100 + index,
+  high: 101 + index,
+  low: 99 + index,
+  close: 100 + index,
+  volume: index + 1,
+}));
+
+test("timeframes use bounded real-market candle requests", () => {
+  assert.deepEqual(timeframes["1D"], { interval: "15m", limit: 96, lookbackMs: 86_400_000 });
+  assert.equal(timeframes.All.interval, "1w");
+  assert.equal(timeframes.All.limit, 1000);
+});
+
+test("stream candles are parsed and invalid values are rejected", () => {
+  assert.deepEqual(candleFromStream({ t: 60_000, o: "10", h: "12", l: "9", c: "11", v: "4" }), {
+    time: 60, open: 10, high: 12, low: 9, close: 11, volume: 4,
+  });
+  assert.equal(candleFromStream({ t: 1, o: "0", h: "1", l: "0", c: "1", v: "1" }), null);
+});
+
+test("moving average and RSI return correctly aligned values", () => {
+  assert.deepEqual(simpleMovingAverage(candles, 3).slice(0, 2), [
+    { time: candles[2].time, value: 101 },
+    { time: candles[3].time, value: 102 },
+  ]);
+  assert.equal(relativeStrengthIndex(candles, 14)[0].value, 100);
+  assert.deepEqual(simpleMovingAverage(candles.slice(0, 2), 3), []);
+  assert.equal(relativeStrengthIndex(candles.map((candle) => ({ ...candle, close: 10 })), 14)[0].value, 50);
+});
+
+test("MACD creates aligned MACD and signal series", () => {
+  const result = movingAverageConvergenceDivergence(candles);
+  assert.equal(result.macd.length, candles.length - 25);
+  assert.equal(result.signal.length, candles.length - 33);
+  assert.equal(result.macd[0].time, candles[25].time);
+  assert.equal(result.signal[0].time, candles[33].time);
+});
+
+test("comparison data rebases real candles to a common start value", () => {
+  assert.deepEqual(rebaseTo100(candles.slice(0, 2)), [
+    { time: candles[0].time, value: 100 },
+    { time: candles[1].time, value: 101 },
+  ]);
+  assert.deepEqual(rebaseTo100([]), []);
+});

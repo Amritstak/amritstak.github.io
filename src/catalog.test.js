@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { categories, countries, getInstruments, searchInstruments } from "./catalog.js";
+import { categories, countries, getInstruments, getMarketPair, searchInstruments } from "./catalog.js";
 
 test("the starting markets and requested categories are configured", () => {
   assert.deepEqual(countries.map((country) => country.name), ["India", "USA", "UK", "Japan"]);
@@ -31,4 +31,15 @@ test("global search finds company names and tickers across country filters", () 
   assert.ok(searchInstruments("nvidia").some((instrument) => instrument.id === "nvda"));
   assert.ok(searchInstruments("7203").some((instrument) => instrument.id === "7203"));
   assert.deepEqual(searchInstruments("  "), []);
+});
+
+test("crypto uses a verified local quote pair where Binance supports it", () => {
+  const bitcoin = getInstruments("IN", "Crypto").find((instrument) => instrument.id === "btc");
+  assert.deepEqual(getMarketPair(bitcoin, "JP"), {
+    symbol: "BTCJPY",
+    displaySymbol: "BTC / JPY",
+    currency: "JPY",
+  });
+  assert.equal(getMarketPair(bitcoin, "IN").currency, "USDT");
+  assert.equal(getMarketPair(bitcoin, "GB").currency, "USDT");
 });

@@ -1,6 +1,8 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { categories, countries, getInstruments, instruments, searchInstruments } from "./catalog.js";
+import { categories, countries, getInstruments, getMarketPair, instruments, searchInstruments } from "./catalog.js";
+import { candleFromStream, fetchBinanceCandles, timeframes } from "./marketData.js";
+import MarketChart from "./MarketChart.jsx";
 import "./styles.css";
 
 function readWatchlist() {
@@ -12,6 +14,12 @@ function readWatchlist() {
   }
 }
 
+function formatPrice(value, currency) {
+  if (!Number.isFinite(value)) return "Unavailable";
+  const decimals = value >= 1000 ? 2 : value >= 1 ? 4 : 8;
+  return `${currency} ${value.toLocaleString(undefined, { maximumFractionDigits: decimals })}`;
+}
+
 function App() {
   const [countryId, setCountryId] = useState("IN");
   const [category, setCategory] = useState("Shares");
@@ -20,9 +28,29 @@ function App() {
   const [watchlist, setWatchlist] = useState(readWatchlist);
   const [watchlistOnly, setWatchlistOnly] = useState(false);
   const [theme, setTheme] = useState(() => localStorage.getItem("market-ledger-theme") || "dark");
+  const [chartType, setChartType] = useState("Candles");
+  const [chartFrame, setChartFrame] = useState("1D");
+  const [showVolume, setShowVolume] = useState(true);
+  const [showSma, setShowSma] = useState(true);
+  const [showRsi, setShowRsi] = useState(true);
+  const [showMacd, setShowMacd] = useState(true);
+  const [candles, setCandles] = useState([]);
+  const [marketLoading, setMarketLoading] = useState(false);
+  const [marketError, setMarketError] = useState("");
+  const [marketUpdated, setMarketUpdated] = useState(null);
+  const [streamStatus, setStreamStatus] = useState("idle");
+  const [compareId, setCompareId] = useState("");
+  const [compareCandles, setCompareCandles] = useState([]);
+  const [compareError, setCompareError] = useState("");
 
   const country = countries.find((item) => item.id === countryId) || countries[0];
   const selected = instruments.find((item) => item.id === selectedId) || null;
+  const marketPair = getMarketPair(selected, countryId);
+  const isCrypto = selected?.category === "Crypto";
+  const cryptoMarkets = getInstruments(countryId, "Crypto");
+  const comparisonInstrument = cryptoMarkets.find((instrument) => instrument.id === compareId) || null;
+  const comparisonPair = getMarketPair(comparisonInstrument, countryId);
+  const quoteCurrency = marketPair?.currency || country.currency;
   const searchResults = useMemo(() => searchInstruments(query).slice(0, 8), [query]);
   const visibleInstruments = useMemo(() => {
     const list = watchlistOnly
@@ -32,6 +60,134 @@ function App() {
       ? list.filter((instrument) => searchResults.some((result) => result.id === instrument.id))
       : list;
   }, [countryId, category, query, searchResults, watchlistOnly, watchlist]);
+
+  useEffect(() => {
+    setCompareId("");
+    setCompareCandles([]);
+    setCompareError("");
+    if (!selected || !isCrypto) {
+      setCandles([]);
+      setMarketError("");
+      setMarketUpdated(null);
+      setMarketLoading(false);
+      setStreamStatus("idle");
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    let firstRequest = true;
+    const refresh = async () => {
+      if (firstRequest) setMarketLoading(true);
+      try {
+        const nextCandles = await fetchBinanceCandles(marketPair.symbol, chartFrame, controller.signal);
+        setCandles(nextCandles);
+        setMarketUpdated(new Date());
+        setMarketError("");
+      } catch (failure) {
+        if (failure.name !== "AbortError") setMarketError(failure.message);
+      } finally {
+        firstRequest = false;
+        setMarketLoading(false);
+      }
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 60_000);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+    };
+  }, [selected?.id, marketPair?.symbol, chartFrame, isCrypto]);
+
+  useEffect(() => {
+    if (!selected || !isCrypto || !comparisonInstrument) {
+      setCompareCandles([]);
+      setCompareError("");
+      return undefined;
+    }
+    const controller = new AbortController();
+    const refresh = async () => {
+      try {
+        const nextCandles = await fetchBinanceCandles(comparisonPair.symbol, chartFrame, controller.signal);
+        setCompareCandles(nextCandles);
+        setCompareError("");
+      } catch (failure) {
+        if (failure.name !== "AbortError") {
+          setCompareCandles([]);
+          setCompareError(failure.message);
+        }
+      }
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 60_000);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+    };
+  }, [selected?.id, isCrypto, comparisonPair?.symbol, chartFrame]);
+
+  useEffect(() => {
+    if (!selected || !isCrypto) return undefined;
+    let stopped = false;
+    let socket;
+    let retryTimer;
+    let connectTimer;
+    const interval = timeframes[chartFrame].interval;
+
+    function connect() {
+      if (stopped) return;
+      setStreamStatus("connecting");
+      socket = new WebSocket(`wss://stream.binance.com:9443/ws/${marketPair.symbol.toLowerCase()}@kline_${interval}`);
+      connectTimer = window.setTimeout(() => {
+        if (socket.readyState !== WebSocket.OPEN) {
+          socket.close();
+          if (!stopped) setStreamStatus("rest");
+        }
+      }, 10_000);
+      socket.onopen = () => {
+        if (stopped) return;
+        window.clearTimeout(connectTimer);
+        setStreamStatus("live");
+      };
+      socket.onmessage = (event) => {
+        if (stopped) return;
+        try {
+          const message = JSON.parse(event.data);
+          const update = candleFromStream(message.k);
+          if (!update) return;
+          setCandles((current) => {
+            if (!current.length) return [update];
+            const last = current[current.length - 1];
+            if (update.time < last.time) return current;
+            const next = update.time === last.time
+              ? [...current.slice(0, -1), update]
+              : [...current, update];
+            return next.slice(-timeframes[chartFrame].limit);
+          });
+          setMarketUpdated(new Date());
+          setMarketError("");
+        } catch {
+          if (!stopped) setStreamStatus("rest");
+        }
+      };
+      socket.onerror = () => {
+        if (!stopped) setStreamStatus("rest");
+      };
+      socket.onclose = () => {
+        if (stopped) return;
+        window.clearTimeout(connectTimer);
+        setStreamStatus("rest");
+        retryTimer = window.setTimeout(connect, 30_000);
+      };
+    }
+
+    connect();
+    return () => {
+      stopped = true;
+      window.clearTimeout(connectTimer);
+      window.clearTimeout(retryTimer);
+      socket?.close();
+    };
+  }, [selected?.id, marketPair?.symbol, isCrypto, chartFrame]);
 
   function toggleWatchlist(instrumentId) {
     setWatchlist((current) => {
@@ -51,6 +207,7 @@ function App() {
 
   function chooseInstrument(instrument) {
     setSelectedId(instrument.id);
+    setChartFrame("1D");
     setQuery("");
     setWatchlistOnly(false);
   }
@@ -166,7 +323,7 @@ function App() {
                 <div>
                   <p className="eyebrow">{selected.category} · {selected.exchange || "GLOBAL"}</p>
                   <h2>{selected.name}</h2>
-                  <p className="instrument-symbol">{selected.symbol} <span>·</span> {selected.currency || country.currency}</p>
+                  <p className="instrument-symbol">{marketPair.displaySymbol} <span>·</span> {quoteCurrency}</p>
                 </div>
                 <button
                   className={`watch-button ${watchlist.has(selected.id) ? "saved" : ""}`}
@@ -176,11 +333,89 @@ function App() {
                   {watchlist.has(selected.id) ? "★ In watchlist" : "☆ Add to watchlist"}
                 </button>
               </div>
-              <div className="data-unavailable">
-                <span className="unavailable-icon">↗</span>
-                <h3>Live market data is not connected yet</h3>
-                <p>No price or chart is shown until a verified market-data source is available. Crypto charts are planned for Stage 2.</p>
-              </div>
+              {isCrypto ? (
+                <>
+                  <section className="market-summary">
+                    {candles.length ? (
+                      <>
+                        <div><span>LAST PRICE</span><strong>{formatPrice(candles.at(-1).close, quoteCurrency)}</strong></div>
+                        <div><span>PERIOD HIGH</span><strong>{formatPrice(Math.max(...candles.map((candle) => candle.high)), quoteCurrency)}</strong></div>
+                        <div><span>PERIOD LOW</span><strong>{formatPrice(Math.min(...candles.map((candle) => candle.low)), quoteCurrency)}</strong></div>
+                        <div><span>PERIOD MOVE</span><strong className={candles.at(-1).close >= candles[0].open ? "positive-value" : "negative-value"}>
+                          {((candles.at(-1).close / candles[0].open - 1) * 100).toFixed(2)}%
+                        </strong></div>
+                      </>
+                    ) : <p>{marketLoading ? "Loading verified Binance market data…" : "Price statistics are unavailable until Binance returns market data."}</p>}
+                  </section>
+                  <div className="chart-toolbar">
+                    <div className="chart-types" aria-label="Chart type">
+                      {["Candles", "Line", "Area"].map((type) => (
+                        <button key={type} type="button" className={chartType === type ? "active" : ""} onClick={() => setChartType(type)}>{type}</button>
+                      ))}
+                    </div>
+                    <div className="timeframes" aria-label="Chart timeframe">
+                      {Object.keys(timeframes).map((frame) => (
+                        <button key={frame} type="button" className={chartFrame === frame ? "active" : ""} onClick={() => setChartFrame(frame)}>{frame}</button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="indicator-toolbar">
+                    <label><input type="checkbox" checked={showVolume} onChange={(event) => setShowVolume(event.target.checked)} />Volume</label>
+                    <label><input type="checkbox" checked={showSma} onChange={(event) => setShowSma(event.target.checked)} />SMA 20</label>
+                    <label><input type="checkbox" checked={showRsi} onChange={(event) => setShowRsi(event.target.checked)} />RSI 14</label>
+                    <label><input type="checkbox" checked={showMacd} onChange={(event) => setShowMacd(event.target.checked)} />MACD</label>
+                    <label className="compare-select">Compare
+                      <select value={compareId} onChange={(event) => setCompareId(event.target.value)}>
+                        <option value="">None</option>
+                        {cryptoMarkets.filter((instrument) => instrument.id !== selected.id).map((instrument) => (
+                          <option key={instrument.id} value={instrument.id}>{getMarketPair(instrument, countryId).displaySymbol}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  {marketError && <div className="data-warning">Market data refresh failed: {marketError}{candles.length ? " · Showing the last successful response." : ""}</div>}
+                  {compareError && <div className="data-warning">Comparison data unavailable: {compareError}</div>}
+                  {candles.length ? (
+                    <MarketChart
+                      candles={candles}
+                      chartType={chartType}
+                      theme={theme}
+                      showVolume={showVolume}
+                      showSma={showSma}
+                      showRsi={showRsi}
+                      showMacd={showMacd}
+                      comparison={comparisonInstrument && compareCandles.length ? {
+                        candles: compareCandles,
+                        name: comparisonInstrument.name,
+                        primarySymbol: marketPair.displaySymbol,
+                        symbol: comparisonPair.displaySymbol,
+                        primaryName: selected.name,
+                      } : null}
+                      currency={quoteCurrency}
+                    />
+                  ) : (
+                    <div className="data-unavailable">
+                      <span className="unavailable-icon">↗</span>
+                      <h3>{marketLoading ? "Loading real market data" : "Real market data unavailable"}</h3>
+                      <p>{marketError || "No price is displayed until Binance returns verified spot candles. Check again shortly."}</p>
+                    </div>
+                  )}
+                  <div className="source-line">
+                    <span className={`source-indicator ${streamStatus === "live" ? "connected" : ""}`} />
+                    <span>Source: Binance Spot public market data</span>
+                    <span>{streamStatus === "live" ? "Live kline stream" : "REST refresh · stream unavailable"}</span>
+                    <span>{streamStatus === "live" ? "Timing: exchange stream; network delay can vary" : "Timing: REST poll every 60 seconds"}</span>
+                    <span>{marketUpdated ? `Updated ${marketUpdated.toLocaleString()}` : "Waiting for data"}</span>
+                    <span>Quote: {quoteCurrency}</span>
+                  </div>
+                </>
+              ) : (
+                <div className="data-unavailable">
+                  <span className="unavailable-icon">↗</span>
+                  <h3>Verified price data is not connected yet</h3>
+                  <p>No price or chart is shown for this market. Shares, forex, and metals will be added after data-provider coverage and display terms are reviewed.</p>
+                </div>
+              )}
             </section>
           ) : (
             <>
@@ -198,8 +433,8 @@ function App() {
                       <button className="instrument-open" type="button" onClick={() => setSelectedId(instrument.id)}>
                         <span className="instrument-exchange">{instrument.exchange || "GLOBAL"} <span>·</span> {instrument.category}</span>
                         <strong>{instrument.name}</strong>
-                        <span className="instrument-ticker">{instrument.symbol}</span>
-                        <span className="instrument-currency">Quote currency: {instrument.currency || country.currency}</span>
+                        <span className="instrument-ticker">{getMarketPair(instrument, countryId).displaySymbol}</span>
+                        <span className="instrument-currency">Quote currency: {getMarketPair(instrument, countryId).currency || country.currency}</span>
                       </button>
                       <button
                         className={`card-star ${watchlist.has(instrument.id) ? "saved" : ""}`}
