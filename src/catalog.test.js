@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { categories, countries, getInstruments, getMarketPair, searchInstruments } from "./catalog.js";
+import { categories, countries, getInstruments, getMarketPair, instruments, searchInstruments } from "./catalog.js";
+import supplyChain from "./supplyChain.json" with { type: "json" };
 
 test("the starting markets and requested categories are configured", () => {
   assert.deepEqual(countries.map((country) => country.name), ["India", "USA", "UK", "Japan"]);
@@ -42,4 +43,12 @@ test("crypto uses a verified local quote pair where Binance supports it", () => 
   });
   assert.equal(getMarketPair(bitcoin, "IN").currency, "USDT");
   assert.equal(getMarketPair(bitcoin, "GB").currency, "USDT");
+});
+
+test("supply-chain links reference listed companies and sourced HTTPS pages", () => {
+  for (const link of supplyChain) {
+    assert.ok(instruments.some((instrument) => instrument.id === link.instrumentId));
+    assert.match(link.sourceUrl, /^https:\/\//);
+    assert.ok(["Mines", "Refines", "Uses"].includes(link.relationship));
+  }
 });

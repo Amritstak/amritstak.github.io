@@ -14,7 +14,7 @@ Run `npm test` for the catalog and market-indicator tests, or `npm run build` to
 
 ## Stage 1: navigation and search
 
-The initial instrument catalog is maintained in `src/catalog.js`. Add countries, categories, or instruments there. The catalog contains identifiers only; it does not provide or invent prices. Watchlists and the theme preference are stored locally in the visitor's browser.
+The initial instrument catalog is maintained in `src/catalog.js`. Add countries, categories, or instruments there. The catalog contains identifiers only; it does not provide or invent prices. Watchlists, theme, and beginner-mode preferences are stored locally in the visitor's browser.
 
 ## Stage 2: Binance crypto charts
 
@@ -24,9 +24,17 @@ Quote pairs are selected in `src/catalog.js`. The four listed crypto instruments
 
 The chart uses [TradingView Lightweight Charts™](https://github.com/tradingview/lightweight-charts), with its attribution logo and link displayed in the chart.
 
+## Free market insights
+
+The country snapshot uses Binance's public 24-hour ticker for the four listed crypto assets and quotes only in pairs the exchange actually supports. It is not a complete national-market ranking. Stock gainers, losers, and sector heatmaps remain unavailable because no free stock feed with confirmed public-display rights has been selected.
+
+When a listed crypto asset moves by at least 5% over 24 hours, the site can look for recent matching headlines through GDELT DOC 2.0. Headlines are presented as time-adjacent context, not as an explanation or cause of a move. The page caches news results in memory for 15 minutes and spaces requests by at least five seconds; GDELT may still throttle or return no stories.
+
+The editable, source-linked supply-chain starter data is in `src/supplyChain.json`. Each row includes a material, relationship, catalog instrument, short description, and source URL. Verify the linked source before adding or changing a relationship.
+
 ## Data for other markets
 
-Shares, indices, forex, and metals are listed for navigation but do not show prices yet. Before enabling them, compare the providers' current free limits, country coverage, market delays, and display/redistribution terms. If a selected provider requires an API key, keep it in a serverless proxy secret (for example, a Cloudflare Worker secret), never in browser code or this repository. The proxy should enforce caching and per-client rate limits.
+Shares, indices, forex, and metals are listed for navigation but do not show prices. The chosen route is free-only: no keyed stock/forex/metal provider or API proxy is configured. Add a provider only after confirming its current free limits, country coverage, delays, and public-display/redistribution terms. If a future source requires an API key, keep it in a serverless proxy secret (for example, a Cloudflare Worker secret), never in browser code or this repository; the proxy should enforce caching and per-client rate limits.
 
 ## GitHub Pages deployment
 

@@ -48,6 +48,42 @@ export async function fetchBinanceCandles(symbol, timeframe, signal) {
   return candles;
 }
 
+export function parseBinanceSnapshot(payload, requestedSymbols) {
+  if (!Array.isArray(payload)) {
+    throw new Error("Binance returned an unexpected market snapshot");
+  }
+  const requested = new Set(requestedSymbols);
+  const rows = payload.flatMap((ticker) => {
+    if (!ticker || !requested.has(ticker.symbol)) return [];
+    const row = {
+      symbol: ticker.symbol,
+      lastPrice: Number(ticker.lastPrice),
+      highPrice: Number(ticker.highPrice),
+      lowPrice: Number(ticker.lowPrice),
+      priceChangePercent: Number(ticker.priceChangePercent),
+      quoteVolume: Number(ticker.quoteVolume),
+    };
+    if (
+      ![row.lastPrice, row.highPrice, row.lowPrice, row.priceChangePercent, row.quoteVolume].every(Number.isFinite) ||
+      row.lastPrice <= 0 || row.highPrice <= 0 || row.lowPrice <= 0 || row.quoteVolume < 0
+    ) return [];
+    return [row];
+  });
+  if (!rows.length) throw new Error("Binance returned no valid data for the listed crypto pairs");
+  return rows;
+}
+
+export async function fetchBinanceSnapshot(symbols, signal) {
+  const requestedSymbols = [...new Set(symbols)].filter((symbol) => /^[A-Z0-9]{3,20}$/.test(symbol));
+  if (!requestedSymbols.length) throw new Error("No supported Binance Spot symbols are configured");
+  const params = new URLSearchParams({ symbols: JSON.stringify(requestedSymbols) });
+  const response = await fetch(`${BINANCE_API}/api/v3/ticker/24hr?${params}`, { signal });
+  if (!response.ok) {
+    throw new Error(`Binance public market data returned HTTP ${response.status}`);
+  }
+  return parseBinanceSnapshot(await response.json(), requestedSymbols);
+}
+
 export function candleFromStream(kline) {
   if (!kline) return null;
   return normalizeKline([

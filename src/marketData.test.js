@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   candleFromStream,
   movingAverageConvergenceDivergence,
+  parseBinanceSnapshot,
   rebaseTo100,
   relativeStrengthIndex,
   simpleMovingAverage,
@@ -22,6 +23,44 @@ test("timeframes use bounded real-market candle requests", () => {
   assert.deepEqual(timeframes["1D"], { interval: "15m", limit: 96, lookbackMs: 86_400_000 });
   assert.equal(timeframes.All.interval, "1w");
   assert.equal(timeframes.All.limit, 1000);
+});
+
+test("snapshot parsing accepts only requested symbols and valid real ticker values", () => {
+  const snapshot = parseBinanceSnapshot([
+    {
+      symbol: "BTCUSDT",
+      lastPrice: "101",
+      highPrice: "110",
+      lowPrice: "90",
+      priceChangePercent: "2.5",
+      quoteVolume: "1000",
+    },
+    {
+      symbol: "ETHUSDT",
+      lastPrice: "0",
+      highPrice: "10",
+      lowPrice: "1",
+      priceChangePercent: "1",
+      quoteVolume: "20",
+    },
+    {
+      symbol: "UNREQUESTED",
+      lastPrice: "5",
+      highPrice: "6",
+      lowPrice: "4",
+      priceChangePercent: "1",
+      quoteVolume: "10",
+    },
+  ], ["BTCUSDT", "ETHUSDT"]);
+  assert.deepEqual(snapshot, [{
+    symbol: "BTCUSDT",
+    lastPrice: 101,
+    highPrice: 110,
+    lowPrice: 90,
+    priceChangePercent: 2.5,
+    quoteVolume: 1000,
+  }]);
+  assert.throws(() => parseBinanceSnapshot([], ["BTCUSDT"]), /no valid data/i);
 });
 
 test("stream candles are parsed and invalid values are rejected", () => {

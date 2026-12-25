@@ -1,9 +1,18 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { categories, countries, getInstruments, getMarketPair, instruments, searchInstruments } from "./catalog.js";
-import { candleFromStream, fetchBinanceCandles, timeframes } from "./marketData.js";
+import { candleFromStream, fetchBinanceCandles, fetchBinanceSnapshot, timeframes } from "./marketData.js";
+import { fetchMoveNews } from "./news.js";
 import MarketChart from "./MarketChart.jsx";
+import supplyChain from "./supplyChain.json";
 import "./styles.css";
+
+const beginnerGuides = [
+  { name: "Volume", text: "How much of the asset traded in each candle; it is activity, not a direction forecast." },
+  { name: "SMA 20", text: "The average closing price across the latest 20 candles, which smooths short-term price swings." },
+  { name: "RSI 14", text: "A momentum scale from 0 to 100. Readings above 70 or below 30 can signal strong moves, not guaranteed reversals." },
+  { name: "MACD", text: "Compares shorter- and longer-term price averages to show changes in momentum; it can lag the market." },
+];
 
 function readWatchlist() {
   try {
@@ -28,6 +37,8 @@ function App() {
   const [watchlist, setWatchlist] = useState(readWatchlist);
   const [watchlistOnly, setWatchlistOnly] = useState(false);
   const [theme, setTheme] = useState(() => localStorage.getItem("market-ledger-theme") || "dark");
+  const [beginnerMode, setBeginnerMode] = useState(() => localStorage.getItem("market-ledger-beginner") === "true");
+  const [supplyChainView, setSupplyChainView] = useState(false);
   const [chartType, setChartType] = useState("Candles");
   const [chartFrame, setChartFrame] = useState("1D");
   const [showVolume, setShowVolume] = useState(true);
@@ -42,6 +53,11 @@ function App() {
   const [compareId, setCompareId] = useState("");
   const [compareCandles, setCompareCandles] = useState([]);
   const [compareError, setCompareError] = useState("");
+  const [snapshotData, setSnapshotData] = useState([]);
+  const [snapshotLoading, setSnapshotLoading] = useState(true);
+  const [snapshotError, setSnapshotError] = useState("");
+  const [snapshotUpdated, setSnapshotUpdated] = useState(null);
+  const [moveNews, setMoveNews] = useState({ status: "idle", articles: [], error: "" });
 
   const country = countries.find((item) => item.id === countryId) || countries[0];
   const selected = instruments.find((item) => item.id === selectedId) || null;
@@ -51,6 +67,19 @@ function App() {
   const comparisonInstrument = cryptoMarkets.find((instrument) => instrument.id === compareId) || null;
   const comparisonPair = getMarketPair(comparisonInstrument, countryId);
   const quoteCurrency = marketPair?.currency || country.currency;
+  const snapshotBySymbol = new Map(snapshotData.map((item) => [item.symbol, item]));
+  const snapshotRows = cryptoMarkets.flatMap((instrument) => {
+    const pair = getMarketPair(instrument, countryId);
+    const ticker = snapshotBySymbol.get(pair.symbol);
+    return ticker ? [{ instrument, pair, ticker }] : [];
+  });
+  const sortedSnapshotRows = [...snapshotRows].sort((a, b) => b.ticker.priceChangePercent - a.ticker.priceChangePercent);
+  const topCryptoGainer = sortedSnapshotRows[0] || null;
+  const topCryptoLoser = sortedSnapshotRows.at(-1) || null;
+  const gainerLabel = topCryptoGainer?.ticker.priceChangePercent >= 0 ? "Top crypto gainer" : "Least-declining crypto";
+  const loserLabel = topCryptoLoser?.ticker.priceChangePercent <= 0 ? "Top crypto loser" : "Smallest crypto gainer";
+  const selectedTicker = marketPair ? snapshotBySymbol.get(marketPair.symbol) : null;
+  const selectedDayMove = selectedTicker?.priceChangePercent ?? null;
   const searchResults = useMemo(() => searchInstruments(query).slice(0, 8), [query]);
   const visibleInstruments = useMemo(() => {
     const list = watchlistOnly
@@ -60,6 +89,63 @@ function App() {
       ? list.filter((instrument) => searchResults.some((result) => result.id === instrument.id))
       : list;
   }, [countryId, category, query, searchResults, watchlistOnly, watchlist]);
+
+  useEffect(() => {
+    const symbols = getInstruments(countryId, "Crypto")
+      .map((instrument) => getMarketPair(instrument, countryId).symbol);
+    const controller = new AbortController();
+    let firstRequest = true;
+    setSnapshotData([]);
+    setSnapshotError("");
+    setSnapshotUpdated(null);
+    setSnapshotLoading(true);
+
+    const refresh = async () => {
+      try {
+        const nextSnapshot = await fetchBinanceSnapshot(symbols, controller.signal);
+        setSnapshotData(nextSnapshot);
+        setSnapshotUpdated(new Date());
+        setSnapshotError("");
+      } catch (failure) {
+        if (failure.name !== "AbortError") setSnapshotError(failure.message);
+      } finally {
+        if (!controller.signal.aborted) setSnapshotLoading(false);
+        firstRequest = false;
+      }
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 60_000);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+    };
+  }, [countryId]);
+
+  useEffect(() => {
+    if (!selected || !isCrypto) {
+      setMoveNews({ status: "idle", articles: [], error: "" });
+      return undefined;
+    }
+    if (!Number.isFinite(selectedDayMove)) {
+      setMoveNews({ status: "unavailable", articles: [], error: "" });
+      return undefined;
+    }
+    if (Math.abs(selectedDayMove) < 5) {
+      setMoveNews({ status: "below-threshold", articles: [], error: "" });
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    setMoveNews({ status: "loading", articles: [], error: "" });
+    fetchMoveNews(selected.newsTerm, controller.signal)
+      .then((articles) => setMoveNews({ status: "loaded", articles, error: "" }))
+      .catch((failure) => {
+        if (failure.name !== "AbortError") {
+          setMoveNews({ status: "error", articles: [], error: failure.message });
+        }
+      });
+    return () => controller.abort();
+  }, [selected?.id, selected?.newsTerm, isCrypto, selectedDayMove]);
 
   useEffect(() => {
     setCompareId("");
@@ -206,16 +292,23 @@ function App() {
   }
 
   function chooseInstrument(instrument) {
+    setSupplyChainView(false);
     setSelectedId(instrument.id);
     setChartFrame("1D");
     setQuery("");
     setWatchlistOnly(false);
   }
 
+  function toggleBeginnerMode() {
+    const next = !beginnerMode;
+    setBeginnerMode(next);
+    localStorage.setItem("market-ledger-beginner", String(next));
+  }
+
   return (
     <main data-theme={theme}>
       <header className="masthead">
-        <a className="brand" href="#" onClick={() => setSelectedId(null)} aria-label="Market Ledger home">
+        <a className="brand" href="#" onClick={() => { setSelectedId(null); setSupplyChainView(false); }} aria-label="Market Ledger home">
           <span className="brand-mark">ML</span>
           <span className="brand-copy">
             <strong>MARKET LEDGER</strong>
@@ -224,6 +317,9 @@ function App() {
         </a>
         <div className="header-actions">
           <span className="session-label">Market directory</span>
+          <button className={`theme-button beginner-toggle ${beginnerMode ? "active" : ""}`} type="button" onClick={toggleBeginnerMode} aria-pressed={beginnerMode}>
+            {beginnerMode ? "Beginner: on" : "Beginner mode"}
+          </button>
           <button className="theme-button" type="button" onClick={changeTheme} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}>
             {theme === "dark" ? "Light mode" : "Dark mode"}
           </button>
@@ -272,6 +368,7 @@ function App() {
               setCountryId(item.id);
               setCategory("Shares");
               setSelectedId(null);
+              setSupplyChainView(false);
               setWatchlistOnly(false);
             }}
           >
@@ -293,6 +390,7 @@ function App() {
               onClick={() => {
                 setCategory(item);
                 setSelectedId(null);
+                setSupplyChainView(false);
                 setWatchlistOnly(false);
               }}
             >
@@ -308,15 +406,57 @@ function App() {
             onClick={() => {
               setWatchlistOnly(true);
               setSelectedId(null);
+              setSupplyChainView(false);
             }}
           >
             <span className="category-index">☆</span>My watchlist
             <span className="watch-count">{watchlist.size}</span>
           </button>
+          <button
+            type="button"
+            className={supplyChainView ? "active" : ""}
+            aria-pressed={supplyChainView}
+            onClick={() => {
+              setSupplyChainView(true);
+              setSelectedId(null);
+              setWatchlistOnly(false);
+            }}
+          >
+            <span className="category-index">↗</span>Supply chain
+          </button>
         </aside>
 
         <section className="market-content">
-          {selected ? (
+          {supplyChainView ? (
+            <section className="supply-chain-view">
+              <div className="section-heading">
+                <div>
+                  <p className="eyebrow">SOURCED RELATIONSHIPS</p>
+                  <h2>Supply chain links</h2>
+                </div>
+                <span className="instrument-count">{supplyChain.length} links</span>
+              </div>
+              <p className="supply-chain-note">A small, editable reference map—not a complete supply-chain model. Each relationship links to its source; listed instruments are identifiers, not price data.</p>
+              <div className="supply-chain-grid">
+                {supplyChain.map((link) => {
+                  const company = instruments.find((instrument) => instrument.id === link.instrumentId);
+                  return (
+                    <article className="supply-chain-card" key={link.id}>
+                      <span className="supply-material">{link.material}</span>
+                      <strong>{link.relationship}</strong>
+                      <p>{link.detail}</p>
+                      {company && (
+                        <button type="button" className="supply-company" onClick={() => chooseInstrument(company)}>
+                          {company.name} · {company.symbol}
+                        </button>
+                      )}
+                      <a href={link.sourceUrl} target="_blank" rel="noreferrer">{link.sourceName} ↗</a>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          ) : selected ? (
             <section className="instrument-detail">
               <button className="back-link" type="button" onClick={() => setSelectedId(null)}>← Back to instruments</button>
               <div className="instrument-heading">
@@ -347,6 +487,31 @@ function App() {
                       </>
                     ) : <p>{marketLoading ? "Loading verified Binance market data…" : "Price statistics are unavailable until Binance returns market data."}</p>}
                   </section>
+                  <section className="context-panel" aria-live="polite">
+                    <div className="context-heading">
+                      <div>
+                        <p className="eyebrow">NEWS CONTEXT · NOT CAUSATION</p>
+                        <h3>Why did it move?</h3>
+                      </div>
+                      <span>{Number.isFinite(selectedDayMove) ? `24h ${selectedDayMove > 0 ? "+" : ""}${selectedDayMove.toFixed(2)}%` : "24h move unavailable"}</span>
+                    </div>
+                    <p className="context-disclaimer">When the 24-hour change reaches ±5%, this shows recent news mentioning the asset. Timing and coverage are context only; they do not establish why the price changed.</p>
+                    {moveNews.status === "below-threshold" && <p className="context-status">No ±5% move detected in the latest Binance 24-hour data; no news search was needed.</p>}
+                    {moveNews.status === "unavailable" && <p className="context-status">Waiting for Binance 24-hour data; news context is unavailable for now.</p>}
+                    {moveNews.status === "loading" && <p className="context-status">Searching recent coverage…</p>}
+                    {moveNews.status === "error" && <p className="context-status">News search unavailable: {moveNews.error}</p>}
+                    {moveNews.status === "loaded" && (moveNews.articles.length ? (
+                      <ul className="news-list">
+                        {moveNews.articles.map((article) => (
+                          <li key={article.url}>
+                            <a href={article.url} target="_blank" rel="noreferrer">{article.title}</a>
+                            <span>{article.domain}{article.publishedAt ? ` · ${new Date(article.publishedAt).toLocaleString()}` : ""}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : <p className="context-status">No matching stories were returned for the past day.</p>)}
+                    <p className="news-source">News index: <a href="https://www.gdeltproject.org/" target="_blank" rel="noreferrer">GDELT DOC 2.0</a> · recent news matches can be incomplete or delayed.</p>
+                  </section>
                   <div className="chart-toolbar">
                     <div className="chart-types" aria-label="Chart type">
                       {["Candles", "Line", "Area"].map((type) => (
@@ -373,6 +538,12 @@ function App() {
                       </select>
                     </label>
                   </div>
+                  {beginnerMode && (
+                    <section className="beginner-guides" aria-label="Indicator explanations">
+                      <strong>Indicator guide</strong>
+                      {beginnerGuides.map((guide) => <p key={guide.name}><b>{guide.name}:</b> {guide.text}</p>)}
+                    </section>
+                  )}
                   {marketError && <div className="data-warning">Market data refresh failed: {marketError}{candles.length ? " · Showing the last successful response." : ""}</div>}
                   {compareError && <div className="data-warning">Comparison data unavailable: {compareError}</div>}
                   {candles.length ? (
@@ -426,6 +597,42 @@ function App() {
                 </div>
                 <span className="instrument-count">{visibleInstruments.length} instruments</span>
               </div>
+              {!watchlistOnly && (
+                <section className="snapshot-section" aria-live="polite">
+                  <div className="snapshot-heading">
+                    <div>
+                      <p className="eyebrow">COUNTRY SNAPSHOT · AVAILABLE LIVE DATA</p>
+                      <h3>{country.name} crypto pulse</h3>
+                    </div>
+                    <span>{snapshotUpdated ? `Updated ${snapshotUpdated.toLocaleTimeString()}` : snapshotLoading ? "Loading…" : "Waiting for data"}</span>
+                  </div>
+                  <p className="snapshot-caption">24-hour Binance Spot moves for the listed crypto pairs only; this is not a full country-market ranking.</p>
+                  {snapshotError && <p className="snapshot-unavailable">Snapshot refresh failed: {snapshotError}{snapshotRows.length ? " · Showing the last successful data." : ""}</p>}
+                  {snapshotRows.length ? (
+                    <>
+                      <div className="snapshot-leaders">
+                        <p>{gainerLabel} <strong>{topCryptoGainer.instrument.name} · {topCryptoGainer.ticker.priceChangePercent > 0 ? "+" : ""}{topCryptoGainer.ticker.priceChangePercent.toFixed(2)}%</strong></p>
+                        <p>{loserLabel} <strong>{topCryptoLoser.instrument.name} · {topCryptoLoser.ticker.priceChangePercent > 0 ? "+" : ""}{topCryptoLoser.ticker.priceChangePercent.toFixed(2)}%</strong></p>
+                      </div>
+                      <div className="snapshot-grid">
+                        {sortedSnapshotRows.map(({ instrument, pair, ticker }) => (
+                        <button
+                          type="button"
+                          className={`snapshot-tile ${ticker.priceChangePercent >= 0 ? "positive" : "negative"}`}
+                          key={ticker.symbol}
+                          onClick={() => chooseInstrument(instrument)}
+                        >
+                          <span>{instrument.name}</span>
+                          <strong>{ticker.priceChangePercent > 0 ? "+" : ""}{ticker.priceChangePercent.toFixed(2)}%</strong>
+                          <small>{formatPrice(ticker.lastPrice, pair.currency)} · {pair.displaySymbol}</small>
+                        </button>
+                        ))}
+                      </div>
+                    </>
+                  ) : <p className="snapshot-unavailable">{snapshotLoading ? "Loading verified Binance ticker data…" : "No valid live crypto snapshot is available."}</p>}
+                  <p className="snapshot-note">Equity gainers, losers, and sector heatmap are unavailable: this free-only version has no verified public-display stock feed.</p>
+                </section>
+              )}
               {visibleInstruments.length ? (
                 <div className="instrument-grid">
                   {visibleInstruments.map((instrument) => (
@@ -461,7 +668,7 @@ function App() {
 
       <footer className="site-footer">
         <span>MARKET LEDGER</span>
-        <span>Prices appear only when verified live data sources are connected.</span>
+        <span>Only verified public market feeds are displayed; other prices remain unavailable.</span>
       </footer>
     </main>
   );

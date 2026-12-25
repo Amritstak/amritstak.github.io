@@ -1,0 +1,65 @@
+[
+  {
+    "id": "copper-fcx",
+    "material": "Copper",
+    "relationship": "Mines",
+    "instrumentId": "fcx",
+    "detail": "Freeport-McMoRan reports operating seven open-pit copper mines in the United States.",
+    "sourceName": "Freeport-McMoRan — U.S. operations",
+    "sourceUrl": "https://www.fcx.com/operations/united-states"
+  },
+  {
+    "id": "copper-smm",
+    "material": "Copper",
+    "relationship": "Refines",
+    "instrumentId": "hmm",
+    "detail": "Sumitomo Metal Mining reports copper smelting and refining operations at its Toyo facility.",
+    "sourceName": "Sumitomo Metal Mining — smelting and refining",
+    "sourceUrl": "https://www.smm.co.jp/en/business/refining/"
+  },
+  {
+    "id": "gold-newmont",
+    "material": "Gold",
+    "relationship": "Mines",
+    "instrumentId": "nem",
+    "detail": "Newmont reports a global gold-mining portfolio and production.",
+    "sourceName": "Newmont — operations and projects",
+    "sourceUrl": "https://operations.newmont.com/"
+  },
+  {
+    "id": "gold-smm",
+    "material": "Gold",
+    "relationship": "Mines",
+    "instrumentId": "hmm",
+    "detail": "Sumitomo Metal Mining says its Hishikari Mine produces gold and is Japan's largest commercial-scale gold mine.",
+    "sourceName": "Sumitomo Metal Mining — mineral resources",
+    "sourceUrl": "https://www.smm.co.jp/en/business/resource/"
+  },
+  {
+    "id": "nickel-smm",
+    "material": "Nickel",
+    "relationship": "Refines",
+    "instrumentId": "hmm",
+    "detail": "Sumitomo Metal Mining reports nickel recovery and production through its smelting and refining business.",
+    "sourceName": "Sumitomo Metal Mining — smelting and refining",
+    "sourceUrl": "https://www.smm.co.jp/en/business/refining/"
+  },
+  {
+    "id": "bauxite-alcoa-mines",
+    "material": "Bauxite",
+    "relationship": "Mines",
+    "instrumentId": "aa",
+    "detail": "Alcoa reports ownership positions in seven bauxite mines.",
+    "sourceName": "Alcoa — bauxite",
+    "sourceUrl": "https://www.alcoa.com/global/en/what-we-do/bauxite"
+  },
+  {
+    "id": "bauxite-alcoa-uses",
+    "material": "Bauxite",
+    "relationship": "Uses",
+    "instrumentId": "aa",
+    "detail": "Alcoa says its bauxite primarily supplies its alumina refineries before aluminum smelting.",
+    "sourceName": "Alcoa — bauxite",
+    "sourceUrl": "https://www.alcoa.com/global/en/what-we-do/bauxite"
+  }
+]
