@@ -3,6 +3,9 @@ import { createRoot } from "react-dom/client";
 import { categories, countries, getInstruments, getMarketPair, instruments, searchInstruments } from "./catalog.js";
 import { candleFromStream, fetchBinanceCandles, fetchBinanceSnapshot, timeframes } from "./marketData.js";
 import { fetchMoveNews } from "./news.js";
+import CompanyFundamentals from "./CompanyFundamentals.jsx";
+import CompanySources from "./CompanySources.jsx";
+import FinanceResources from "./FinanceResources.jsx";
 import MarketChart from "./MarketChart.jsx";
 import supplyChain from "./supplyChain.json";
 import "./styles.css";
@@ -39,6 +42,7 @@ function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem("market-ledger-theme") || "dark");
   const [beginnerMode, setBeginnerMode] = useState(() => localStorage.getItem("market-ledger-beginner") === "true");
   const [supplyChainView, setSupplyChainView] = useState(false);
+  const [financeDirectoryView, setFinanceDirectoryView] = useState(false);
   const [chartType, setChartType] = useState("Candles");
   const [chartFrame, setChartFrame] = useState("1D");
   const [showVolume, setShowVolume] = useState(true);
@@ -293,6 +297,7 @@ function App() {
 
   function chooseInstrument(instrument) {
     setSupplyChainView(false);
+    setFinanceDirectoryView(false);
     setSelectedId(instrument.id);
     setChartFrame("1D");
     setQuery("");
@@ -308,7 +313,7 @@ function App() {
   return (
     <main data-theme={theme}>
       <header className="masthead">
-        <a className="brand" href="#" onClick={() => { setSelectedId(null); setSupplyChainView(false); }} aria-label="Market Ledger home">
+        <a className="brand" href="#" onClick={() => { setSelectedId(null); setSupplyChainView(false); setFinanceDirectoryView(false); }} aria-label="Market Ledger home">
           <span className="brand-mark">ML</span>
           <span className="brand-copy">
             <strong>MARKET LEDGER</strong>
@@ -369,6 +374,7 @@ function App() {
               setCategory("Shares");
               setSelectedId(null);
               setSupplyChainView(false);
+              setFinanceDirectoryView(false);
               setWatchlistOnly(false);
             }}
           >
@@ -385,12 +391,13 @@ function App() {
             <button
               key={item}
               type="button"
-              className={category === item && !watchlistOnly ? "active" : ""}
-              aria-pressed={category === item && !watchlistOnly}
+              className={category === item && !watchlistOnly && !supplyChainView && !financeDirectoryView ? "active" : ""}
+              aria-pressed={category === item && !watchlistOnly && !supplyChainView && !financeDirectoryView}
               onClick={() => {
                 setCategory(item);
                 setSelectedId(null);
                 setSupplyChainView(false);
+                setFinanceDirectoryView(false);
                 setWatchlistOnly(false);
               }}
             >
@@ -407,6 +414,7 @@ function App() {
               setWatchlistOnly(true);
               setSelectedId(null);
               setSupplyChainView(false);
+              setFinanceDirectoryView(false);
             }}
           >
             <span className="category-index">☆</span>My watchlist
@@ -418,16 +426,33 @@ function App() {
             aria-pressed={supplyChainView}
             onClick={() => {
               setSupplyChainView(true);
+              setFinanceDirectoryView(false);
               setSelectedId(null);
               setWatchlistOnly(false);
             }}
           >
             <span className="category-index">↗</span>Supply chain
           </button>
+          <button
+            type="button"
+            className={financeDirectoryView ? "active" : ""}
+            aria-pressed={financeDirectoryView}
+            onClick={() => {
+              setFinanceDirectoryView(true);
+              setSupplyChainView(false);
+              setSelectedId(null);
+              setWatchlistOnly(false);
+              setQuery("");
+            }}
+          >
+            <span className="category-index">§</span>Finance laws &amp; data
+          </button>
         </aside>
 
         <section className="market-content">
-          {supplyChainView ? (
+          {financeDirectoryView ? (
+            <FinanceResources />
+          ) : supplyChainView ? (
             <section className="supply-chain-view">
               <div className="section-heading">
                 <div>
@@ -580,12 +605,20 @@ function App() {
                     <span>Quote: {quoteCurrency}</span>
                   </div>
                 </>
+              ) : selected.secCik ? (
+                <CompanyFundamentals
+                  instrument={selected}
+                  proxyUrl={import.meta.env.VITE_SEC_PROXY_URL || ""}
+                />
               ) : (
                 <div className="data-unavailable">
                   <span className="unavailable-icon">↗</span>
-                  <h3>Verified price data is not connected yet</h3>
-                  <p>No price or chart is shown for this market. Shares, forex, and metals will be added after data-provider coverage and display terms are reviewed.</p>
+                  <h3>Verified data is not connected yet</h3>
+                  <p>No price or company-filing data is shown for this listing. A live share quote requires a separate provider with confirmed public-display rights.</p>
                 </div>
+              )}
+              {!isCrypto && !["Forex", "Indices"].includes(selected.category) && selected.exchange !== "Private" && (
+                <CompanySources instrument={selected} />
               )}
             </section>
           ) : (

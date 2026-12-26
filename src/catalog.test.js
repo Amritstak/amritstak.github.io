@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { categories, countries, getInstruments, getMarketPair, instruments, searchInstruments } from "./catalog.js";
 import supplyChain from "./supplyChain.json" with { type: "json" };
+import { supportedCompanies } from "../worker/sec-proxy.js";
 
 test("the starting markets and requested categories are configured", () => {
   assert.deepEqual(countries.map((country) => country.name), ["India", "USA", "UK", "Japan"]);
@@ -51,4 +52,15 @@ test("supply-chain links reference listed companies and sourced HTTPS pages", ()
     assert.match(link.sourceUrl, /^https:\/\//);
     assert.ok(["Mines", "Refines", "Uses"].includes(link.relationship));
   }
+});
+
+test("SEC filing CIK mappings match the proxy allowlist and catalog issuers", () => {
+  const mapped = instruments.filter((instrument) => instrument.secCik);
+  assert.ok(mapped.length > 0);
+  for (const instrument of mapped) {
+    assert.match(instrument.secCik, /^\d{10}$/);
+    assert.ok(instrument.countries.every((country) => ["IN", "US", "GB", "JP"].includes(country)));
+    assert.equal(supportedCompanies[instrument.secCik]?.symbol, instrument.symbol);
+  }
+  assert.equal(Object.keys(supportedCompanies).length, mapped.length);
 });
