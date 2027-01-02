@@ -270,7 +270,7 @@ export default {
       {
         headers: {
           Accept: "application/json",
-          "User-Agent": `Market Ledger (contact: ${contactEmail})`,
+          "User-Agent": `TradeX (contact: ${contactEmail})`,
         },
       },
     );

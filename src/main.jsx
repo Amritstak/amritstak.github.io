@@ -3,10 +3,14 @@ import { createRoot } from "react-dom/client";
 import { categories, countries, getInstruments, getMarketPair, instruments, searchInstruments } from "./catalog.js";
 import { candleFromStream, fetchBinanceCandles, fetchBinanceSnapshot, timeframes } from "./marketData.js";
 import { fetchMoveNews } from "./news.js";
+import NewsContextWidget from "./NewsContextWidget.jsx";
 import CompanyFundamentals from "./CompanyFundamentals.jsx";
 import CompanySources from "./CompanySources.jsx";
 import FinanceResources from "./FinanceResources.jsx";
 import MarketChart from "./MarketChart.jsx";
+import MarketNews from "./MarketNews.jsx";
+import WidgetErrorBoundary from "./WidgetErrorBoundary.jsx";
+import { applyPageMetadata, createPageMetadata, getStockIdFromPath, stockPagePath } from "./seo.js";
 import supplyChain from "./supplyChain.json";
 import "./styles.css";
 
@@ -32,17 +36,23 @@ function formatPrice(value, currency) {
   return `${currency} ${value.toLocaleString(undefined, { maximumFractionDigits: decimals })}`;
 }
 
+function readSelectedStockId() {
+  const stockId = getStockIdFromPath(window.location.pathname);
+  return instruments.find((instrument) => instrument.id === stockId && instrument.category === "Shares")?.id || null;
+}
+
 function App() {
   const [countryId, setCountryId] = useState("IN");
   const [category, setCategory] = useState("Shares");
   const [query, setQuery] = useState("");
-  const [selectedId, setSelectedId] = useState(null);
+  const [selectedId, setSelectedId] = useState(readSelectedStockId);
   const [watchlist, setWatchlist] = useState(readWatchlist);
   const [watchlistOnly, setWatchlistOnly] = useState(false);
-  const [theme, setTheme] = useState(() => localStorage.getItem("market-ledger-theme") || "dark");
+  const [theme, setTheme] = useState(() => localStorage.getItem("market-ledger-theme") === "light" ? "light" : "dark");
   const [beginnerMode, setBeginnerMode] = useState(() => localStorage.getItem("market-ledger-beginner") === "true");
   const [supplyChainView, setSupplyChainView] = useState(false);
   const [financeDirectoryView, setFinanceDirectoryView] = useState(false);
+  const [newsView, setNewsView] = useState(false);
   const [chartType, setChartType] = useState("Candles");
   const [chartFrame, setChartFrame] = useState("1D");
   const [showVolume, setShowVolume] = useState(true);
@@ -93,6 +103,33 @@ function App() {
       ? list.filter((instrument) => searchResults.some((result) => result.id === instrument.id))
       : list;
   }, [countryId, category, query, searchResults, watchlistOnly, watchlist]);
+
+  useEffect(() => {
+    applyPageMetadata(createPageMetadata(selected));
+  }, [selected]);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
+
+  useEffect(() => {
+    const syncSelectionFromLocation = () => {
+      const stockId = readSelectedStockId();
+      if (!stockId && window.location.pathname !== "/") {
+        window.history.replaceState(null, "", "/");
+      }
+      setSelectedId(stockId);
+      setSupplyChainView(false);
+      setFinanceDirectoryView(false);
+      setNewsView(false);
+      setWatchlistOnly(false);
+    };
+    if (!readSelectedStockId() && window.location.pathname !== "/") {
+      window.history.replaceState(null, "", "/");
+    }
+    window.addEventListener("popstate", syncSelectionFromLocation);
+    return () => window.removeEventListener("popstate", syncSelectionFromLocation);
+  }, []);
 
   useEffect(() => {
     const symbols = getInstruments(countryId, "Crypto")
@@ -298,10 +335,18 @@ function App() {
   function chooseInstrument(instrument) {
     setSupplyChainView(false);
     setFinanceDirectoryView(false);
+    setNewsView(false);
+    const nextPath = stockPagePath(instrument);
+    if (window.location.pathname !== nextPath) window.history.pushState(null, "", nextPath);
     setSelectedId(instrument.id);
     setChartFrame("1D");
     setQuery("");
     setWatchlistOnly(false);
+  }
+
+  function returnToDirectory() {
+    if (window.location.pathname !== "/") window.history.pushState(null, "", "/");
+    setSelectedId(null);
   }
 
   function toggleBeginnerMode() {
@@ -313,10 +358,10 @@ function App() {
   return (
     <main data-theme={theme}>
       <header className="masthead">
-        <a className="brand" href="#" onClick={() => { setSelectedId(null); setSupplyChainView(false); setFinanceDirectoryView(false); }} aria-label="Market Ledger home">
-          <span className="brand-mark">ML</span>
+        <a className="brand" href="/" onClick={(event) => { event.preventDefault(); returnToDirectory(); setSupplyChainView(false); setFinanceDirectoryView(false); setNewsView(false); }} aria-label="TradeX home">
+          <img className="brand-logo" src="/tradex-logo.png" alt="" />
           <span className="brand-copy">
-            <strong>MARKET LEDGER</strong>
+            <strong>TradeX</strong>
             <small>MARKET DATA, CLEARLY</small>
           </span>
         </a>
@@ -325,7 +370,7 @@ function App() {
           <button className={`theme-button beginner-toggle ${beginnerMode ? "active" : ""}`} type="button" onClick={toggleBeginnerMode} aria-pressed={beginnerMode}>
             {beginnerMode ? "Beginner: on" : "Beginner mode"}
           </button>
-          <button className="theme-button" type="button" onClick={changeTheme} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}>
+          <button className="theme-button" type="button" onClick={changeTheme} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`} aria-pressed={theme === "light"}>
             {theme === "dark" ? "Light mode" : "Dark mode"}
           </button>
         </div>
@@ -372,9 +417,10 @@ function App() {
             onClick={() => {
               setCountryId(item.id);
               setCategory("Shares");
-              setSelectedId(null);
+              returnToDirectory();
               setSupplyChainView(false);
               setFinanceDirectoryView(false);
+              setNewsView(false);
               setWatchlistOnly(false);
             }}
           >
@@ -391,13 +437,14 @@ function App() {
             <button
               key={item}
               type="button"
-              className={category === item && !watchlistOnly && !supplyChainView && !financeDirectoryView ? "active" : ""}
-              aria-pressed={category === item && !watchlistOnly && !supplyChainView && !financeDirectoryView}
+              className={category === item && !watchlistOnly && !supplyChainView && !financeDirectoryView && !newsView ? "active" : ""}
+              aria-pressed={category === item && !watchlistOnly && !supplyChainView && !financeDirectoryView && !newsView}
               onClick={() => {
                 setCategory(item);
-                setSelectedId(null);
+                returnToDirectory();
                 setSupplyChainView(false);
                 setFinanceDirectoryView(false);
+                setNewsView(false);
                 setWatchlistOnly(false);
               }}
             >
@@ -412,13 +459,29 @@ function App() {
             aria-pressed={watchlistOnly}
             onClick={() => {
               setWatchlistOnly(true);
-              setSelectedId(null);
+              returnToDirectory();
               setSupplyChainView(false);
               setFinanceDirectoryView(false);
+              setNewsView(false);
             }}
           >
             <span className="category-index">☆</span>My watchlist
             <span className="watch-count">{watchlist.size}</span>
+          </button>
+          <button
+            type="button"
+            className={newsView ? "active" : ""}
+            aria-pressed={newsView}
+            onClick={() => {
+              setNewsView(true);
+              setSupplyChainView(false);
+              setFinanceDirectoryView(false);
+              returnToDirectory();
+              setWatchlistOnly(false);
+              setQuery("");
+            }}
+          >
+            <span className="category-index">▤</span>News
           </button>
           <button
             type="button"
@@ -427,7 +490,8 @@ function App() {
             onClick={() => {
               setSupplyChainView(true);
               setFinanceDirectoryView(false);
-              setSelectedId(null);
+              setNewsView(false);
+              returnToDirectory();
               setWatchlistOnly(false);
             }}
           >
@@ -440,7 +504,8 @@ function App() {
             onClick={() => {
               setFinanceDirectoryView(true);
               setSupplyChainView(false);
-              setSelectedId(null);
+              setNewsView(false);
+              returnToDirectory();
               setWatchlistOnly(false);
               setQuery("");
             }}
@@ -450,7 +515,14 @@ function App() {
         </aside>
 
         <section className="market-content">
-          {financeDirectoryView ? (
+          {newsView ? (
+            <WidgetErrorBoundary
+              title="Market news unavailable"
+              message="The news feed could not be displayed. You can continue using the rest of TradeX."
+            >
+              <MarketNews />
+            </WidgetErrorBoundary>
+          ) : financeDirectoryView ? (
             <FinanceResources />
           ) : supplyChainView ? (
             <section className="supply-chain-view">
@@ -483,7 +555,7 @@ function App() {
             </section>
           ) : selected ? (
             <section className="instrument-detail">
-              <button className="back-link" type="button" onClick={() => setSelectedId(null)}>← Back to instruments</button>
+              <button className="back-link" type="button" onClick={returnToDirectory}>← Back to instruments</button>
               <div className="instrument-heading">
                 <div>
                   <p className="eyebrow">{selected.category} · {selected.exchange || "GLOBAL"}</p>
@@ -512,31 +584,13 @@ function App() {
                       </>
                     ) : <p>{marketLoading ? "Loading verified Binance market data…" : "Price statistics are unavailable until Binance returns market data."}</p>}
                   </section>
-                  <section className="context-panel" aria-live="polite">
-                    <div className="context-heading">
-                      <div>
-                        <p className="eyebrow">NEWS CONTEXT · NOT CAUSATION</p>
-                        <h3>Why did it move?</h3>
-                      </div>
-                      <span>{Number.isFinite(selectedDayMove) ? `24h ${selectedDayMove > 0 ? "+" : ""}${selectedDayMove.toFixed(2)}%` : "24h move unavailable"}</span>
-                    </div>
-                    <p className="context-disclaimer">When the 24-hour change reaches ±5%, this shows recent news mentioning the asset. Timing and coverage are context only; they do not establish why the price changed.</p>
-                    {moveNews.status === "below-threshold" && <p className="context-status">No ±5% move detected in the latest Binance 24-hour data; no news search was needed.</p>}
-                    {moveNews.status === "unavailable" && <p className="context-status">Waiting for Binance 24-hour data; news context is unavailable for now.</p>}
-                    {moveNews.status === "loading" && <p className="context-status">Searching recent coverage…</p>}
-                    {moveNews.status === "error" && <p className="context-status">News search unavailable: {moveNews.error}</p>}
-                    {moveNews.status === "loaded" && (moveNews.articles.length ? (
-                      <ul className="news-list">
-                        {moveNews.articles.map((article) => (
-                          <li key={article.url}>
-                            <a href={article.url} target="_blank" rel="noreferrer">{article.title}</a>
-                            <span>{article.domain}{article.publishedAt ? ` · ${new Date(article.publishedAt).toLocaleString()}` : ""}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : <p className="context-status">No matching stories were returned for the past day.</p>)}
-                    <p className="news-source">News index: <a href="https://www.gdeltproject.org/" target="_blank" rel="noreferrer">GDELT DOC 2.0</a> · recent news matches can be incomplete or delayed.</p>
-                  </section>
+                  <WidgetErrorBoundary
+                    key={selected.id}
+                    title="News context unavailable"
+                    message="This news panel could not be displayed. The rest of the market page is still available."
+                  >
+                    <NewsContextWidget moveNews={moveNews} selectedDayMove={selectedDayMove} />
+                  </WidgetErrorBoundary>
                   <div className="chart-toolbar">
                     <div className="chart-types" aria-label="Chart type">
                       {["Candles", "Line", "Area"].map((type) => (
@@ -572,23 +626,29 @@ function App() {
                   {marketError && <div className="data-warning">Market data refresh failed: {marketError}{candles.length ? " · Showing the last successful response." : ""}</div>}
                   {compareError && <div className="data-warning">Comparison data unavailable: {compareError}</div>}
                   {candles.length ? (
-                    <MarketChart
-                      candles={candles}
-                      chartType={chartType}
-                      theme={theme}
-                      showVolume={showVolume}
-                      showSma={showSma}
-                      showRsi={showRsi}
-                      showMacd={showMacd}
-                      comparison={comparisonInstrument && compareCandles.length ? {
-                        candles: compareCandles,
-                        name: comparisonInstrument.name,
-                        primarySymbol: marketPair.displaySymbol,
-                        symbol: comparisonPair.displaySymbol,
-                        primaryName: selected.name,
-                      } : null}
-                      currency={quoteCurrency}
-                    />
+                    <WidgetErrorBoundary
+                      key={selected.id}
+                      title="Chart unavailable"
+                      message="This chart could not be displayed. The rest of the market page is still available."
+                    >
+                      <MarketChart
+                        candles={candles}
+                        chartType={chartType}
+                        theme={theme}
+                        showVolume={showVolume}
+                        showSma={showSma}
+                        showRsi={showRsi}
+                        showMacd={showMacd}
+                        comparison={comparisonInstrument && compareCandles.length ? {
+                          candles: compareCandles,
+                          name: comparisonInstrument.name,
+                          primarySymbol: marketPair.displaySymbol,
+                          symbol: comparisonPair.displaySymbol,
+                          primaryName: selected.name,
+                        } : null}
+                        currency={quoteCurrency}
+                      />
+                    </WidgetErrorBoundary>
                   ) : (
                     <div className="data-unavailable">
                       <span className="unavailable-icon">↗</span>
@@ -670,7 +730,7 @@ function App() {
                 <div className="instrument-grid">
                   {visibleInstruments.map((instrument) => (
                     <article className="instrument-card" key={instrument.id}>
-                      <button className="instrument-open" type="button" onClick={() => setSelectedId(instrument.id)}>
+                      <button className="instrument-open" type="button" onClick={() => chooseInstrument(instrument)}>
                         <span className="instrument-exchange">{instrument.exchange || "GLOBAL"} <span>·</span> {instrument.category}</span>
                         <strong>{instrument.name}</strong>
                         <span className="instrument-ticker">{getMarketPair(instrument, countryId).displaySymbol}</span>
@@ -700,7 +760,7 @@ function App() {
       </div>
 
       <footer className="site-footer">
-        <span>MARKET LEDGER</span>
+        <span>TradeX</span>
         <span>Only verified public market feeds are displayed; other prices remain unavailable.</span>
       </footer>
     </main>

@@ -1,8 +1,10 @@
-# Market Ledger
+# TradeX
 
-Market Ledger is a free, mobile-friendly market directory and charting site. It uses a country → category → instrument navigation, global ticker search, and a watchlist saved in the current browser.
+TradeX is a free, mobile-friendly market directory and charting site. It uses a country → category → instrument navigation, global ticker search, and a watchlist saved in the current browser.
 
 The GitHub Pages site is published at https://amritstak.github.io/ from the `amritstak.github.io` repository.
+
+Each listed share has a stable detail URL at `/stocks/<instrument-id>/`. The production build generates a static HTML entry for each share with ticker-specific title, description, canonical URL, Open Graph tags, and structured data, plus a sitemap for crawlers. In-app stock selections update the browser URL, so direct links and browser history restore the selected company.
 
 ## Run locally
 
@@ -16,7 +18,7 @@ Run `npm test` for the catalog and market-indicator tests, or `npm run build` to
 
 ## Stage 1: navigation and search
 
-The initial instrument catalog is maintained in `src/catalog.js`. Add countries, categories, or instruments there. The catalog contains identifiers only; it does not provide or invent prices. Watchlists, theme, and beginner-mode preferences are stored locally in the visitor's browser.
+The initial instrument catalog is maintained in `src/catalog.js`. Add countries, categories, or instruments there. The catalog contains identifiers only; it does not provide or invent prices. Watchlists, dark/light theme, and beginner-mode preferences are stored locally in the visitor's browser.
 
 ## Stage 2: Binance crypto charts
 
@@ -24,11 +26,13 @@ Crypto candles and the kline stream use Binance's public Spot market-data endpoi
 
 Quote pairs are selected in `src/catalog.js`. The four listed crypto instruments use JPY pairs for Japan when those Binance Spot pairs are available. Binance does not currently provide BTCINR in its public Spot symbol list, and its BTCGBP pair is not trading, so India and UK crypto charts retain the actual USDT quote; the site does not silently convert prices to a local currency.
 
-The chart uses [TradingView Lightweight Charts™](https://github.com/tradingview/lightweight-charts), with its attribution logo and link displayed in the chart.
+The chart uses TradingView Lightweight Charts™. Its on-chart logo is hidden; the product attribution, copyright notice, and TradingView link remain in the chart footer.
 
 ## Free market insights
 
 The country snapshot uses Binance's public 24-hour ticker for the four listed crypto assets and quotes only in pairs the exchange actually supports. It is not a complete national-market ranking. Stock gainers, losers, and sector heatmaps remain unavailable because no free stock feed with confirmed public-display rights has been selected.
+
+The **News** item in the left navigation opens recent market headlines for every instrument in the directory, with filters for instrument and publisher. The feed keeps links from a curated set of publishers: Associated Press, BBC News, Bloomberg, Business Insider, Business Standard, CNBC, The Economist, The Economic Times, Financial Times, Forbes, The Guardian, Investing.com, MarketWatch, Mint, Moneycontrol, Nikkei, Reuters, The Wall Street Journal, and Yahoo Finance. It uses GDELT's public search API and displays up to 50 recognized-source matches from the past day; results are a recent, incomplete sample, not an exhaustive feed or an endorsement. Full articles remain on the publisher's site. The same source continues to provide the smaller move-context panel on qualifying crypto pages.
 
 When a listed crypto asset moves by at least 5% over 24 hours, the site can look for recent matching headlines through GDELT DOC 2.0. Headlines are presented as time-adjacent context, not as an explanation or cause of a move. The page caches news results in memory for 15 minutes and spaces requests by at least five seconds; GDELT may still throttle or return no stories.
 
@@ -55,6 +59,10 @@ To connect it using Cloudflare's free Workers plan:
 
 The SEC mapping is limited to selected issuers with SEC filings. Other country filings and all live stock quotes remain unavailable unless a source is verified and configured.
 
+## API credentials and Actions secrets
+
+The current Binance Spot and GDELT feeds are public endpoints and do not use API keys. No financial or news API key is built into the client or required by the Pages workflow. SEC contact identification is held only as the `SEC_CONTACT_EMAIL` Cloudflare Worker secret; the public Worker URL is a GitHub Actions variable (`SEC_PROXY_URL`) because it is not a credential. Do not pass provider keys through `VITE_*` variables or the Vite build: those values are embedded in the public JavaScript bundle. If a future provider requires a key, keep it in a server-side proxy's secret store and have the browser call that proxy.
+
 ## Public company sources across four markets
 
 Company detail pages link to issuer websites and available primary filing sources for the public companies in the editable site catalog. These are outbound links, not scraped or republished content. Current catalog coverage is not a complete directory of all listed companies in India, the USA, the UK, or Japan.
@@ -74,3 +82,5 @@ Shares, indices, forex, and metals are listed for navigation but do not show mar
 ## GitHub Pages deployment
 
 The `Deploy to GitHub Pages` workflow builds the Vite app and publishes `dist/` when the configured branch is updated. Public crypto market data does not require secrets. To enable SEC fundamentals, configure the Worker and the repository Actions variable described above; no credentials are bundled into the site.
+
+No provider API key is needed as a GitHub Actions secret for the current configuration. If a future server-side provider integration needs a key during deployment, add that real key as an Actions secret and keep it out of `VITE_*` values and the published bundle.

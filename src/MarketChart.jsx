@@ -22,7 +22,7 @@ function chartOptions(element, theme, height) {
     layout: {
       background: { type: ColorType.Solid, color: light ? "#ffffff" : "#0e151d" },
       textColor: light ? "#536675" : "#8b9ba9",
-      attributionLogo: true,
+      attributionLogo: false,
     },
     grid: {
       vertLines: { color: light ? "#edf1f4" : "#1c2934" },
@@ -248,7 +248,7 @@ export default function MarketChart({
         </section>
       )}
       <p className="chart-attribution">
-        Charts by <a href="https://github.com/tradingview/lightweight-charts" target="_blank" rel="noreferrer">TradingView Lightweight Charts™</a> · quote currency {currency}
+        <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView Lightweight Charts™</a> · Copyright © 2025 TradingView, Inc. · quote currency {currency}
       </p>
     </div>
   );
