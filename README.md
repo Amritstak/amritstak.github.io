@@ -24,13 +24,15 @@ The initial instrument catalog is maintained in `src/catalog.js`. Add countries,
 
 Crypto candles and the kline stream use Binance's public Spot market-data endpoints. No API key or account is needed for this public feed. Charts show the Binance source, last update, quote currency, and whether the exchange stream or 60-second REST polling is active. Network and provider delays can vary.
 
-Quote pairs are selected in `src/catalog.js`. The four listed crypto instruments use JPY pairs for Japan when those Binance Spot pairs are available. Binance does not currently provide BTCINR in its public Spot symbol list, and its BTCGBP pair is not trading, so India and UK crypto charts retain the actual USDT quote; the site does not silently convert prices to a local currency.
+Quote pairs are selected in `src/catalog.js`. Bitcoin, Ethereum, BNB, and Solana use JPY pairs for Japan when those Binance Spot pairs are available. Binance does not currently provide BTCINR in its public Spot symbol list, and its BTCGBP pair is not trading, so India and UK crypto charts retain the actual USDT quote; the site does not silently convert prices to a local currency.
+
+Bitcoin is listed globally with its verified Binance BTC/USDT market (BTC/JPY in Japan). Tether USDt uses Binance's verified USDCUSDT pair, inverted in the app and displayed as USDT/USDC. Gold and silver have quote-only spot pages using Gold API's public XAU and XAG endpoints; quotes are in USD per ounce and refresh once a minute. The provider does not supply historical chart data through this integration, and its prices may be delayed or inaccurate.
 
 The chart uses TradingView Lightweight Charts™. Its on-chart logo is hidden; the product attribution, copyright notice, and TradingView link remain in the chart footer.
 
 ## Free market insights
 
-The country snapshot uses Binance's public 24-hour ticker for the four listed crypto assets and quotes only in pairs the exchange actually supports. It is not a complete national-market ranking. Stock gainers, losers, and sector heatmaps remain unavailable because no free stock feed with confirmed public-display rights has been selected.
+The country snapshot uses Binance's public 24-hour ticker for the listed crypto pairs and quotes only in pairs the exchange actually supports. It is not a complete national-market ranking. Stock gainers, losers, and sector heatmaps remain unavailable because no free stock feed with confirmed public-display rights has been selected.
 
 The **News** item in the left navigation opens recent market headlines for every instrument in the directory, with filters for instrument and publisher. The feed keeps links from a curated set of publishers: Associated Press, BBC News, Bloomberg, Business Insider, Business Standard, CNBC, The Economist, The Economic Times, Financial Times, Forbes, The Guardian, Investing.com, MarketWatch, Mint, Moneycontrol, Nikkei, Reuters, The Wall Street Journal, and Yahoo Finance. It uses GDELT's public search API and displays up to 50 recognized-source matches from the past day; results are a recent, incomplete sample, not an exhaustive feed or an endorsement. Full articles remain on the publisher's site. The same source continues to provide the smaller move-context panel on qualifying crypto pages.
 
@@ -77,7 +79,7 @@ Provider terms checked 26 December 2026. No quote provider is connected or selec
 - **Alpha Vantage:** The free key is 25 requests/day; unlimited requests are offered for verified open-source or educational projects. That request allowance does not establish public-display rights. Real-time and 15-minute delayed US quotes are premium; commercial onboarding is by contacting the provider, and public quote pricing is not listed. See [API limits](https://www.alphavantage.co/support/#api-key) and [US market-data policy](https://www.alphavantage.co/realtime_data_policy/).
 - **Finnhub:** Its terms prohibit redistribution or sharing data or derived results without written approval and limit listed plans to personal use unless explicitly stated otherwise. Current public pricing and free limits could not be verified from its script-rendered pricing page. See [terms](https://finnhub.io/terms-of-service) and [pricing](https://finnhub.io/pricing).
 
-Shares, indices, forex, and metals are listed for navigation but do not show market prices. Do not connect a free-tier quote feed to the public site unless its display and redistribution rights are confirmed. Any future keyed source must run through a serverless proxy; keep keys in that host's secret store, never in browser code or this repository.
+Shares, indices, forex, and mining-company listings remain directory entries without market prices. Gold and silver show quote-only prices from the public Gold API feed. Do not connect a free-tier quote feed to the public site unless its display and redistribution rights are confirmed. Any future keyed source must run through a serverless proxy; keep keys in that host's secret store, never in browser code or this repository.
 
 ## GitHub Pages deployment
 

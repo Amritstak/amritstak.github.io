@@ -63,11 +63,47 @@ test("snapshot parsing accepts only requested symbols and valid real ticker valu
   assert.throws(() => parseBinanceSnapshot([], ["BTCUSDT"]), /no valid data/i);
 });
 
+test("inverse market snapshots swap ranges and reverse the percentage move", () => {
+  const [snapshot] = parseBinanceSnapshot([{
+    symbol: "USDCUSDT",
+    lastPrice: "2",
+    highPrice: "2.2",
+    lowPrice: "1.8",
+    priceChangePercent: "10",
+    quoteVolume: "24",
+    baseVolume: "12",
+  }], ["USDCUSDT"], ["USDCUSDT"]);
+  assert.equal(snapshot.lastPrice, 0.5);
+  assert.equal(snapshot.highPrice, 1 / 1.8);
+  assert.equal(snapshot.lowPrice, 1 / 2.2);
+  assert.equal(snapshot.priceChangePercent, (1 / 1.1 - 1) * 100);
+  assert.equal(snapshot.quoteVolume, 12);
+});
+
 test("stream candles are parsed and invalid values are rejected", () => {
   assert.deepEqual(candleFromStream({ t: 60_000, o: "10", h: "12", l: "9", c: "11", v: "4" }), {
     time: 60, open: 10, high: 12, low: 9, close: 11, volume: 4,
   });
   assert.equal(candleFromStream({ t: 1, o: "0", h: "1", l: "0", c: "1", v: "1" }), null);
+});
+
+test("inverse stream candles swap price ranges and use quote volume", () => {
+  assert.deepEqual(candleFromStream({
+    t: 60_000,
+    o: "2",
+    h: "4",
+    l: "1",
+    c: "2.5",
+    v: "7",
+    q: "10",
+  }, true), {
+    time: 60,
+    open: 0.5,
+    high: 1,
+    low: 0.25,
+    close: 0.4,
+    volume: 10,
+  });
 });
 
 test("moving average and RSI return correctly aligned values", () => {

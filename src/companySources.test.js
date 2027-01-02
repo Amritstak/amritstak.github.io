@@ -5,7 +5,7 @@ import { getCompanySources } from "./companySources.js";
 
 test("public company listings have official source links", () => {
   const publicCompanies = instruments.filter((instrument) =>
-    !["Crypto", "Forex", "Indices"].includes(instrument.category) &&
+    !["Crypto", "Forex", "Indices", "Precious Metals"].includes(instrument.category) &&
     instrument.exchange !== "Private");
 
   assert.ok(publicCompanies.length > 0);

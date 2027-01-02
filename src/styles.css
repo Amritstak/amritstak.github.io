@@ -118,6 +118,17 @@ main { min-height: 100vh; max-width: 1500px; margin: 0 auto; padding: 0 38px 24p
 .market-summary strong.positive-value { color: var(--good); }
 .market-summary strong.negative-value { color: #ec6671; }
 .market-summary > p { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 11px; }
+.precious-metal-quote { margin-top: 18px; padding: 18px; border: 1px solid var(--line); background: var(--panel); }
+.precious-metal-quote-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.precious-metal-quote-heading .eyebrow { margin-bottom: 4px; }
+.precious-metal-quote-heading h3 { margin: 0; font-family: "Space Grotesk", "Inter", sans-serif; font-size: 20px; font-weight: 400; }
+.precious-metal-quote-heading > span { color: var(--muted); font-size: 10px; text-align: right; }
+.precious-metal-quote-value { display: flex; align-items: baseline; gap: 12px; margin-top: 24px; }
+.precious-metal-quote-value > span, .precious-metal-quote-value > small { color: var(--faint); font-size: 11px; }
+.precious-metal-quote-value > strong { color: var(--text); font-size: clamp(24px, 4vw, 36px); font-weight: 600; }
+.precious-metal-quote-note, .precious-metal-quote-error { margin: 16px 0 0; color: var(--muted); font-size: 10px; line-height: 1.55; }
+.precious-metal-quote-note a { color: var(--accent); }
+.precious-metal-quote-error { color: var(--gold); }
 .chart-toolbar { min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; border: 1px solid var(--line); background: var(--panel); }
 .chart-types, .timeframes { min-height: 44px; display: flex; align-items: center; gap: 2px; padding: 0 9px; }
 .chart-types button, .timeframes button { height: 29px; padding: 0 10px; border: 1px solid transparent; color: var(--muted); background: transparent; font-size: 10px; }

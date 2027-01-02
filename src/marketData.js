@@ -8,15 +8,19 @@ export const timeframes = {
   All: { interval: "1w", limit: 1000, lookbackMs: null },
 };
 
-function normalizeKline(row) {
-  const [openTime, open, high, low, close, volume] = row;
+function normalizeKline(row, inverse = false) {
+  const [openTime, rawOpen, rawHigh, rawLow, rawClose] = row;
+  const openValue = Number(rawOpen);
+  const highValue = Number(rawHigh);
+  const lowValue = Number(rawLow);
+  const closeValue = Number(rawClose);
   const candle = {
     time: Math.floor(Number(openTime) / 1000),
-    open: Number(open),
-    high: Number(high),
-    low: Number(low),
-    close: Number(close),
-    volume: Number(volume),
+    open: inverse ? 1 / openValue : openValue,
+    high: inverse ? 1 / lowValue : highValue,
+    low: inverse ? 1 / highValue : lowValue,
+    close: inverse ? 1 / closeValue : closeValue,
+    volume: Number(inverse ? row[7] : row[5]),
   };
   if (!Number.isFinite(candle.time) ||
       ![candle.open, candle.high, candle.low, candle.close, candle.volume].every(Number.isFinite) ||
@@ -26,7 +30,7 @@ function normalizeKline(row) {
   return candle;
 }
 
-export async function fetchBinanceCandles(symbol, timeframe, signal) {
+export async function fetchBinanceCandles(symbol, timeframe, signal, inverse = false) {
   const options = timeframes[timeframe];
   if (!options) throw new Error(`Unsupported timeframe: ${timeframe}`);
 
@@ -43,37 +47,47 @@ export async function fetchBinanceCandles(symbol, timeframe, signal) {
   if (!Array.isArray(payload)) {
     throw new Error(payload?.msg || "Binance returned an unexpected candle response");
   }
-  const candles = payload.map(normalizeKline).filter(Boolean);
+  const candles = payload.map((row) => normalizeKline(row, inverse)).filter(Boolean);
   if (!candles.length) throw new Error("No candle data is available for this instrument");
   return candles;
 }
 
-export function parseBinanceSnapshot(payload, requestedSymbols) {
+export function parseBinanceSnapshot(payload, requestedSymbols, inverseSymbols = []) {
   if (!Array.isArray(payload)) {
     throw new Error("Binance returned an unexpected market snapshot");
   }
   const requested = new Set(requestedSymbols);
+  const inverse = new Set(inverseSymbols);
   const rows = payload.flatMap((ticker) => {
     if (!ticker || !requested.has(ticker.symbol)) return [];
-    const row = {
+    const raw = {
       symbol: ticker.symbol,
       lastPrice: Number(ticker.lastPrice),
       highPrice: Number(ticker.highPrice),
       lowPrice: Number(ticker.lowPrice),
       priceChangePercent: Number(ticker.priceChangePercent),
-      quoteVolume: Number(ticker.quoteVolume),
+      quoteVolume: Number(inverse.has(ticker.symbol) ? ticker.baseVolume : ticker.quoteVolume),
     };
     if (
-      ![row.lastPrice, row.highPrice, row.lowPrice, row.priceChangePercent, row.quoteVolume].every(Number.isFinite) ||
-      row.lastPrice <= 0 || row.highPrice <= 0 || row.lowPrice <= 0 || row.quoteVolume < 0
+      ![raw.lastPrice, raw.highPrice, raw.lowPrice, raw.priceChangePercent, raw.quoteVolume].every(Number.isFinite) ||
+      raw.lastPrice <= 0 || raw.highPrice <= 0 || raw.lowPrice <= 0 || raw.quoteVolume < 0
     ) return [];
-    return [row];
+    if (!inverse.has(ticker.symbol)) return [raw];
+    const growthFactor = 1 + raw.priceChangePercent / 100;
+    if (growthFactor <= 0) return [];
+    return [{
+      ...raw,
+      lastPrice: 1 / raw.lastPrice,
+      highPrice: 1 / raw.lowPrice,
+      lowPrice: 1 / raw.highPrice,
+      priceChangePercent: (1 / growthFactor - 1) * 100,
+    }];
   });
   if (!rows.length) throw new Error("Binance returned no valid data for the listed crypto pairs");
   return rows;
 }
 
-export async function fetchBinanceSnapshot(symbols, signal) {
+export async function fetchBinanceSnapshot(symbols, signal, inverseSymbols = []) {
   const requestedSymbols = [...new Set(symbols)].filter((symbol) => /^[A-Z0-9]{3,20}$/.test(symbol));
   if (!requestedSymbols.length) throw new Error("No supported Binance Spot symbols are configured");
   const params = new URLSearchParams({ symbols: JSON.stringify(requestedSymbols) });
@@ -81,10 +95,10 @@ export async function fetchBinanceSnapshot(symbols, signal) {
   if (!response.ok) {
     throw new Error(`Binance public market data returned HTTP ${response.status}`);
   }
-  return parseBinanceSnapshot(await response.json(), requestedSymbols);
+  return parseBinanceSnapshot(await response.json(), requestedSymbols, inverseSymbols);
 }
 
-export function candleFromStream(kline) {
+export function candleFromStream(kline, inverse = false) {
   if (!kline) return null;
   return normalizeKline([
     kline.t,
@@ -93,7 +107,9 @@ export function candleFromStream(kline) {
     kline.l,
     kline.c,
     kline.v,
-  ]);
+    null,
+    kline.q,
+  ], inverse);
 }
 
 export function simpleMovingAverage(candles, period = 20) {

@@ -12,6 +12,7 @@ test("the starting markets and requested categories are configured", () => {
     "Digital Wallets & Fintech",
     "Mining Companies",
     "Metals & Minerals",
+    "Precious Metals",
     "Forex",
     "Indices",
   ]);
@@ -20,7 +21,12 @@ test("the starting markets and requested categories are configured", () => {
 test("global crypto and forex instruments appear under every country", () => {
   for (const country of countries) {
     assert.ok(getInstruments(country.id, "Crypto").some((instrument) => instrument.id === "btc"));
+    assert.ok(getInstruments(country.id, "Crypto").some((instrument) => instrument.id === "usdt"));
     assert.ok(getInstruments(country.id, "Forex").some((instrument) => instrument.id === "eurusd"));
+    assert.deepEqual(
+      getInstruments(country.id, "Precious Metals").map((instrument) => instrument.id),
+      ["gold", "silver"],
+    );
   }
 });
 
@@ -44,6 +50,16 @@ test("crypto uses a verified local quote pair where Binance supports it", () => 
   });
   assert.equal(getMarketPair(bitcoin, "IN").currency, "USDT");
   assert.equal(getMarketPair(bitcoin, "GB").currency, "USDT");
+});
+
+test("the Tether market uses Binance's verified inverse USDC/USDT pair", () => {
+  const tether = getInstruments("US", "Crypto").find((instrument) => instrument.id === "usdt");
+  assert.deepEqual(getMarketPair(tether, "US"), {
+    symbol: "USDCUSDT",
+    displaySymbol: "USDT / USDC",
+    currency: "USDC",
+    inverse: true,
+  });
 });
 
 test("supply-chain links reference listed companies and sourced HTTPS pages", () => {

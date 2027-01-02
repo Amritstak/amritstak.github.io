@@ -11,6 +11,7 @@ export const categories = [
   "Digital Wallets & Fintech",
   "Mining Companies",
   "Metals & Minerals",
+  "Precious Metals",
   "Forex",
   "Indices",
 ];
@@ -37,6 +38,7 @@ export const instruments = [
   { id: "eth", name: "Ethereum", symbol: "ETHUSDT", displaySymbol: "ETH / USDT", category: "Crypto", countries: globalMarkets, exchange: "Binance", currency: "USDT", newsTerm: "Ethereum", marketsByCountry: { JP: { symbol: "ETHJPY", displaySymbol: "ETH / JPY", currency: "JPY" } }, global: true },
   { id: "bnb", name: "BNB", symbol: "BNBUSDT", displaySymbol: "BNB / USDT", category: "Crypto", countries: globalMarkets, exchange: "Binance", currency: "USDT", newsTerm: "BNB", marketsByCountry: { JP: { symbol: "BNBJPY", displaySymbol: "BNB / JPY", currency: "JPY" } }, global: true },
   { id: "sol", name: "Solana", symbol: "SOLUSDT", displaySymbol: "SOL / USDT", category: "Crypto", countries: globalMarkets, exchange: "Binance", currency: "USDT", newsTerm: "Solana", marketsByCountry: { JP: { symbol: "SOLJPY", displaySymbol: "SOL / JPY", currency: "JPY" } }, global: true },
+  { id: "usdt", name: "Tether USDt", symbol: "USDCUSDT", displaySymbol: "USDT / USDC", category: "Crypto", countries: globalMarkets, exchange: "Binance", currency: "USDC", inverse: true, newsTerm: "Tether USDt", global: true },
 
   { id: "paytm", name: "One 97 Communications", symbol: "PAYTM", category: "Digital Wallets & Fintech", countries: ["IN"], exchange: "NSE", currency: "INR" },
   { id: "phonepe", name: "PhonePe", symbol: "PRIVATE", category: "Digital Wallets & Fintech", countries: ["IN"], exchange: "Private", currency: "INR" },
@@ -58,6 +60,9 @@ export const instruments = [
   { id: "aa", name: "Alcoa", symbol: "AA", secCik: "0001675149", category: "Metals & Minerals", countries: ["US"], exchange: "NYSE", currency: "USD" },
   { id: "glencore", name: "Glencore", symbol: "GLEN", category: "Metals & Minerals", countries: ["GB"], exchange: "LSE", currency: "GBP" },
   { id: "nippon-steel", name: "Nippon Steel", symbol: "5401", category: "Metals & Minerals", countries: ["JP"], exchange: "TSE", currency: "JPY" },
+
+  { id: "gold", name: "Gold", symbol: "XAU", displaySymbol: "XAU / USD", category: "Precious Metals", countries: globalMarkets, exchange: "Gold API", currency: "USD", global: true },
+  { id: "silver", name: "Silver", symbol: "XAG", displaySymbol: "XAG / USD", category: "Precious Metals", countries: globalMarkets, exchange: "Gold API", currency: "USD", global: true },
 
   { id: "usdinr", name: "US Dollar / Indian Rupee", symbol: "USD/INR", category: "Forex", countries: globalMarkets, currency: "INR", global: true },
   { id: "eurusd", name: "Euro / US Dollar", symbol: "EUR/USD", category: "Forex", countries: globalMarkets, currency: "USD", global: true },
@@ -81,11 +86,14 @@ export function getInstruments(countryId, category) {
 export function getMarketPair(instrument, countryId) {
   if (!instrument) return null;
   const pair = instrument.marketsByCountry?.[countryId];
-  return pair || {
+  if (pair) return pair;
+  const defaultPair = {
     symbol: instrument.symbol,
     displaySymbol: instrument.displaySymbol || instrument.symbol,
     currency: instrument.currency,
   };
+  if (instrument.inverse) defaultPair.inverse = true;
+  return defaultPair;
 }
 
 export function searchInstruments(query) {

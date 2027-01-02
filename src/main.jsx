@@ -9,6 +9,7 @@ import CompanySources from "./CompanySources.jsx";
 import FinanceResources from "./FinanceResources.jsx";
 import MarketChart from "./MarketChart.jsx";
 import MarketNews from "./MarketNews.jsx";
+import PreciousMetalQuote from "./PreciousMetalQuote.jsx";
 import WidgetErrorBoundary from "./WidgetErrorBoundary.jsx";
 import { applyPageMetadata, createPageMetadata, getStockIdFromPath, stockPagePath } from "./seo.js";
 import supplyChain from "./supplyChain.json";
@@ -132,8 +133,10 @@ function App() {
   }, []);
 
   useEffect(() => {
-    const symbols = getInstruments(countryId, "Crypto")
-      .map((instrument) => getMarketPair(instrument, countryId).symbol);
+    const pairs = getInstruments(countryId, "Crypto")
+      .map((instrument) => getMarketPair(instrument, countryId));
+    const symbols = pairs.map((pair) => pair.symbol);
+    const inverseSymbols = pairs.filter((pair) => pair.inverse).map((pair) => pair.symbol);
     const controller = new AbortController();
     let firstRequest = true;
     setSnapshotData([]);
@@ -143,7 +146,7 @@ function App() {
 
     const refresh = async () => {
       try {
-        const nextSnapshot = await fetchBinanceSnapshot(symbols, controller.signal);
+        const nextSnapshot = await fetchBinanceSnapshot(symbols, controller.signal, inverseSymbols);
         setSnapshotData(nextSnapshot);
         setSnapshotUpdated(new Date());
         setSnapshotError("");
@@ -206,7 +209,7 @@ function App() {
     const refresh = async () => {
       if (firstRequest) setMarketLoading(true);
       try {
-        const nextCandles = await fetchBinanceCandles(marketPair.symbol, chartFrame, controller.signal);
+        const nextCandles = await fetchBinanceCandles(marketPair.symbol, chartFrame, controller.signal, marketPair.inverse);
         setCandles(nextCandles);
         setMarketUpdated(new Date());
         setMarketError("");
@@ -223,7 +226,7 @@ function App() {
       controller.abort();
       window.clearInterval(timer);
     };
-  }, [selected?.id, marketPair?.symbol, chartFrame, isCrypto]);
+  }, [selected?.id, marketPair?.symbol, marketPair?.inverse, chartFrame, isCrypto]);
 
   useEffect(() => {
     if (!selected || !isCrypto || !comparisonInstrument) {
@@ -234,7 +237,7 @@ function App() {
     const controller = new AbortController();
     const refresh = async () => {
       try {
-        const nextCandles = await fetchBinanceCandles(comparisonPair.symbol, chartFrame, controller.signal);
+        const nextCandles = await fetchBinanceCandles(comparisonPair.symbol, chartFrame, controller.signal, comparisonPair.inverse);
         setCompareCandles(nextCandles);
         setCompareError("");
       } catch (failure) {
@@ -250,7 +253,7 @@ function App() {
       controller.abort();
       window.clearInterval(timer);
     };
-  }, [selected?.id, isCrypto, comparisonPair?.symbol, chartFrame]);
+  }, [selected?.id, isCrypto, comparisonPair?.symbol, comparisonPair?.inverse, chartFrame]);
 
   useEffect(() => {
     if (!selected || !isCrypto) return undefined;
@@ -279,7 +282,7 @@ function App() {
         if (stopped) return;
         try {
           const message = JSON.parse(event.data);
-          const update = candleFromStream(message.k);
+          const update = candleFromStream(message.k, marketPair.inverse);
           if (!update) return;
           setCandles((current) => {
             if (!current.length) return [update];
@@ -314,7 +317,7 @@ function App() {
       window.clearTimeout(retryTimer);
       socket?.close();
     };
-  }, [selected?.id, marketPair?.symbol, isCrypto, chartFrame]);
+  }, [selected?.id, marketPair?.symbol, marketPair?.inverse, isCrypto, chartFrame]);
 
   function toggleWatchlist(instrumentId) {
     setWatchlist((current) => {
@@ -665,6 +668,8 @@ function App() {
                     <span>Quote: {quoteCurrency}</span>
                   </div>
                 </>
+              ) : selected.category === "Precious Metals" ? (
+                <PreciousMetalQuote instrument={selected} />
               ) : selected.secCik ? (
                 <CompanyFundamentals
                   instrument={selected}
@@ -677,7 +682,7 @@ function App() {
                   <p>No price or company-filing data is shown for this listing. A live share quote requires a separate provider with confirmed public-display rights.</p>
                 </div>
               )}
-              {!isCrypto && !["Forex", "Indices"].includes(selected.category) && selected.exchange !== "Private" && (
+              {!isCrypto && !["Forex", "Indices", "Precious Metals"].includes(selected.category) && selected.exchange !== "Private" && (
                 <CompanySources instrument={selected} />
               )}
             </section>
